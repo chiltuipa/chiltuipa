@@ -1,0 +1,398 @@
+msgid ""
+msgstr ""
+"Language: ru\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
+
+msgid "(+{} more not shown)"
+msgstr "(ещё не показано: {})"
+
+msgid "Add plugin repository URL (http:// or https://):"
+msgstr "Добавить репозиторий плагинов, URL (http:// или https://):"
+
+msgid "Adding plugin repository…"
+msgstr "Добавление репозитория плагинов…"
+
+msgid "Allow network access for \"{}\" ({})?"
+msgstr "Разрешить доступ к сети для «{}» ({})?"
+
+msgid "Allow this and turn it on? y yes, n no"
+msgstr "Разрешить и включить? y да, n нет"
+
+msgid "Applying plugin updates…"
+msgstr "Установка обновлений плагинов…"
+
+msgid "Automatic updates are on, here too"
+msgstr "Автообновление включено, здесь тоже"
+
+msgid "Built-in catalogs cannot be removed."
+msgstr "Встроенные каталоги удалить нельзя."
+
+msgid "Cancelled."
+msgstr "Отменено."
+
+msgid "Catalog"
+msgstr "Каталог"
+
+msgid "Checking ZIP package…"
+msgstr "Проверка пакета ZIP…"
+
+msgid "Checking for plugin updates…"
+msgstr "Проверка обновлений плагинов…"
+
+msgid "Checking what the plugin may do."
+msgstr "Проверка разрешений плагина."
+
+msgid "Confirm \"{}\" for {}?"
+msgstr "Подтвердить «{}» для {}?"
+
+msgid "Confirm again: \"{}\" for {} cannot be undone."
+msgstr "Подтвердите ещё раз: «{}» для {} отменить нельзя."
+
+msgid "Confirm again: remove plugin repository {}? This cannot be undone."
+msgstr "Подтвердите ещё раз: удалить репозиторий плагинов {}? Это нельзя отменить."
+
+msgid "Confirm again: this cannot be undone."
+msgstr "Подтвердите ещё раз: это нельзя отменить."
+
+msgid "Copied: {}"
+msgstr "Скопировано: {}"
+
+msgid "Could not resolve that path."
+msgstr "Не удалось определить этот путь."
+
+msgid "Delete clears the stored value"
+msgstr "Delete удаляет сохранённое значение"
+
+msgid "Domains: {}"
+msgstr "Домены: {}"
+
+msgid "Down"
+msgstr "Вниз"
+
+msgid "Download folder"
+msgstr "Папка загрузок"
+
+msgid "Download folder for this plugin:"
+msgstr "Папка загрузок для этого плагина:"
+
+msgid "Enter a path to a local plugin ZIP file."
+msgstr "Введите путь к локальному ZIP-файлу плагина."
+
+msgid "Esc cancel"
+msgstr "Esc отмена"
+
+msgid "Fill missing composers from MusicBrainz (sends ISRCs)"
+msgstr "Заполнить пустые поля композитора из MusicBrainz (отправляет ISRC)"
+
+msgid "Fill missing genres from MusicBrainz (sends barcodes)"
+msgstr "Заполнить пустые жанры из MusicBrainz (отправляет штрихкоды)"
+
+msgid "Inspecting {}…"
+msgstr "Проверяем {}…"
+
+msgid "Install compatible plugin \"{}\" ({})?"
+msgstr "Установить совместимый плагин «{}» ({})?"
+
+msgid "Install third-party plugin \"{}\"{}?"
+msgstr "Установить сторонний плагин «{}»{}?"
+
+msgid "Installing {}…"
+msgstr "Установка {}…"
+
+msgid "It asks to be allowed to:"
+msgstr "Он просит разрешить:"
+
+msgid "It is published by an independent author, not chiltuipa."
+msgstr "Он опубликован независимым автором, а не chiltuipa."
+
+msgid "More below: Down scrolls. y and n wait until you have read it all."
+msgstr "Ниже есть ещё: стрелка вниз прокручивает. y и n ждут, пока вы не прочтёте всё."
+
+msgid "More permissions are listed than can be shown. The plugin stays off."
+msgstr "Указано больше разрешений, чем можно показать. Плагин остаётся выключенным."
+
+msgid "More permissions are listed than can be shown. The plugin was not installed."
+msgstr "Указано больше разрешений, чем можно показать. Плагин не был установлен."
+
+msgid "Move down in Streaming"
+msgstr "Переместить ниже в «Стриминге»"
+
+msgid "Move up in Streaming"
+msgstr "Переместить выше в «Стриминге»"
+
+msgid "No answer."
+msgstr "Нет ответа."
+
+msgid "No answer. The plugin stays off."
+msgstr "Нет ответа. Плагин остаётся выключенным."
+
+msgid "No plugin is installed."
+msgstr "Плагины не установлены."
+
+msgid "No plugins in catalog."
+msgstr "В каталоге нет плагинов."
+
+msgid "No sign-in web engine (chilpa-web-sign-in): browser sign-in opens your browser or shows an address to copy."
+msgstr "Нет веб-движка для входа (chilpa-web-sign-in): при входе откроется ваш браузер или будет показан адрес для копирования."
+
+msgid "Open Updates (Tab) to review and install updates."
+msgstr "Откройте «Обновления» (Tab), чтобы посмотреть и установить их."
+
+msgid "Open sign-in page"
+msgstr "Открыть страницу входа"
+
+msgid "Open the selected plugin's settings"
+msgstr "Открыть настройки выбранного плагина"
+
+msgid "Path to plugin ZIP file:"
+msgstr "Путь к ZIP-файлу плагина:"
+
+msgid "Plugin Repositories"
+msgstr "Репозитории плагинов"
+
+msgid "Read all of what it asks first: Down scrolls."
+msgstr "Сначала прочтите весь запрос: стрелка вниз прокручивает."
+
+msgid "Read the question first."
+msgstr "Сначала прочтите вопрос."
+
+msgid "Read the warning first."
+msgstr "Сначала прочтите предупреждение."
+
+msgid "Reading the catalog…"
+msgstr "Чтение каталога…"
+
+msgid "Refreshing repository…"
+msgstr "Обновление репозитория…"
+
+msgid "Remove \"{}\" ({})? Remove this plugin, its account, settings and cached library from Chilpa?"
+msgstr "Удалить «{}» ({})? Удалить из Chilpa этот плагин, его учётную запись, настройки и кэш библиотеки?"
+
+msgid "Remove plugin repository {}? chiltuipa will stop checking it for plugins and updates."
+msgstr "Удалить репозиторий плагинов {}? chiltuipa перестанет проверять его на наличие плагинов и обновлений."
+
+msgid "Removing repository…"
+msgstr "Удаление репозитория…"
+
+msgid "Repository URL"
+msgstr "URL репозитория"
+
+msgid "Runs on this system."
+msgstr "Работает в этой системе."
+
+msgid "SSH session: copy the address above to open it in your browser."
+msgstr "Сеанс SSH: скопируйте адрес выше, чтобы открыть его в браузере."
+
+msgid "Sending…"
+msgstr "Отправка…"
+
+msgid "Sign-in finished."
+msgstr "Вход выполнен."
+
+msgid "Some controls in this plugin cannot be shown in the terminal."
+msgstr "Некоторые элементы этого плагина нельзя показать в терминале."
+
+msgid "State: off"
+msgstr "Состояние: выкл."
+
+msgid "State: on"
+msgstr "Состояние: вкл."
+
+msgid "The plugin stays off."
+msgstr "Плагин остаётся выключенным."
+
+msgid "The plugin stays."
+msgstr "Плагин остаётся."
+
+msgid "The plugin was not installed."
+msgstr "Плагин не установлен."
+
+msgid "The plugin was removed."
+msgstr "Плагин удалён."
+
+msgid "The plugin you were on is gone."
+msgstr "Плагин, на котором вы были, пропал."
+
+msgid "The window is too small to ask. Make it larger."
+msgstr "Окно слишком мало, чтобы задать вопрос. Увеличьте его."
+
+msgid "Third-party plugin by an independent author."
+msgstr "Сторонний плагин независимого автора."
+
+msgid "Third-party plugin by {}."
+msgstr "Сторонний плагин от {}."
+
+msgid "Third-party plugin, not part of chiltuipa."
+msgstr "Сторонний плагин, не является частью chiltuipa."
+
+msgid "This plugin has no settings."
+msgstr "У этого плагина нет настроек."
+
+msgid "Turn on \"{}\" ({})? It asks to be allowed to:"
+msgstr "Включить «{}» ({})? Он просит разрешить:"
+
+msgid "Turn the plugin on first to open its settings."
+msgstr "Сначала включите плагин, чтобы открыть его настройки."
+
+msgid "Up"
+msgstr "Вверх"
+
+msgid "Up or Down"
+msgstr "Вверх или вниз"
+
+msgid "Update \"{}\" ({}) to {}? It asks to be allowed to:"
+msgstr "Обновить «{}» ({}) до {}? Он просит разрешить:"
+
+msgid "Updating {}…"
+msgstr "Обновление {}…"
+
+msgid "Waiting to grant network access."
+msgstr "Ожидание доступа к сети."
+
+msgid "Waiting to install the plugin."
+msgstr "Ожидание установки плагина."
+
+msgid "Waiting to remove the plugin."
+msgstr "Ожидание удаления плагина."
+
+msgid "Waiting to turn the plugin off."
+msgstr "Ожидание отключения плагина."
+
+msgid "Waiting to turn the plugin on."
+msgstr "Ожидание включения плагина."
+
+msgid "Waiting to update the plugin."
+msgstr "Ожидание обновления плагина."
+
+msgid "Warning: compatibility is not guaranteed for plugins from external repositories; chiltuipa is not responsible for their behavior."
+msgstr "Предупреждение: совместимость плагинов из внешних репозиториев не гарантируется; chiltuipa не несёт ответственности за их поведение."
+
+msgid "Warning: installing from a local ZIP file bypasses the official catalog. Only install packages you trust."
+msgstr "Внимание: установка из локального ZIP-файла идёт в обход официального каталога. Ставьте только пакеты, которым доверяете."
+
+msgid "ZIP file"
+msgstr "ZIP-файл"
+
+msgid "added"
+msgstr "добавлен"
+
+msgid "built-in"
+msgstr "встроенный"
+
+msgid "chiltuipa can run some plugins made for other platforms. Compatibility is not guaranteed; chiltuipa is not responsible for these plugins' behavior."
+msgstr "chiltuipa может запускать некоторые плагины для других платформ. Совместимость не гарантируется; chiltuipa не несёт ответственности за поведение этих плагинов."
+
+msgid "clear"
+msgstr "очистить"
+
+msgid "compatible"
+msgstr "совместим"
+
+msgid "copy"
+msgstr "копировать"
+
+msgid "nothing"
+msgstr "ничего"
+
+msgid "off"
+msgstr "выкл."
+
+msgid "on"
+msgstr "вкл."
+
+msgid "package: bubblewrap"
+msgstr "пакет: bubblewrap"
+
+msgid "runs here"
+msgstr "работает здесь"
+
+msgid "third-party"
+msgstr "сторонний"
+
+msgid "type URL · Enter add · Esc cancel"
+msgstr "введите URL · Enter добавить · Esc отмена"
+
+msgid "type path · Enter install · Esc cancel"
+msgstr "введите путь · Enter установить · Esc отмена"
+
+msgid "type to search · Enter keep · Esc clear"
+msgstr "введите запрос · Enter оставить · Esc очистить"
+
+msgid "type · Enter save · Esc cancel"
+msgstr "введите · Enter сохранить · Esc отмена"
+
+msgid "update"
+msgstr "обновить"
+
+msgid "y yes · n or Esc no"
+msgstr "y да · n или Esc нет"
+
+msgid "y yes, n no"
+msgstr "y да, n нет"
+
+msgid "y yes, n no. Down reads on."
+msgstr "y да, n нет. Вниз — читать дальше."
+
+msgid "{} available"
+msgstr "Доступно: {}"
+
+msgid "{} installed, {} on"
+msgstr "Установлено: {}, включено: {}"
+
+msgid "{} is installed."
+msgstr "Установлено: {}."
+
+msgid "{} is off."
+msgstr "{}: выключено."
+
+msgid "{} is on."
+msgstr "{}: включено."
+
+msgid "{} updated to {}."
+msgstr "{}: обновлено до {}."
+
+msgid "{} updates"
+msgstr "Обновлений: {}"
+
+msgid "{}, secret, {} characters"
+msgstr "{}, скрыто, символов: {}"
+
+msgid "↑↓ move · Tab Catalog/Updates · Enter turn on or off · s settings · u remove · z ZIP · R repos · Esc close"
+msgstr "↑↓ выбор · Tab Каталог/Обновления · Enter вкл./выкл. · s настройки · u удалить · z ZIP · R репо · Esc закрыть"
+
+msgid "↑↓ move · Tab Installed/Catalog · Enter details · U install updates · c check · Space automatic · Esc close"
+msgstr "↑↓ перемещение · Tab Установленные/Каталог · Enter подробнее · U установить обновления · c проверить · Space автообновление · Esc закрыть"
+
+msgid "↑↓ move · Tab Installed/Catalog · U install updates · c check · Space automatic · Esc close"
+msgstr "↑↓ выбор · Tab Установлено/Каталог · U обновить · c проверить · Space авто · Esc закрыть"
+
+msgid "↑↓ move · Tab Installed/Updates · Enter details · i install · / search · z ZIP · R repos · Esc close"
+msgstr "↑↓ перемещение · Tab Установленные/Обновления · Enter подробнее · i установить · / поиск · z ZIP · R репоз. · Esc закрыть"
+
+msgid "↑↓ move · Tab Installed/Updates · i install · / search · z ZIP · R repos · Esc close"
+msgstr "↑↓ выбор · Tab Установлено/Обновления · i установить · / поиск · z ZIP · R репо · Esc закрыть"
+
+msgid "↑↓ move · Tab section · Enter activate · c copy or refresh · Esc back"
+msgstr "↑↓ выбор · Tab раздел · Enter выполнить · c копировать или обновить · Esc назад"
+
+msgid "↑↓ move · Tab · Enter info · e · s · u · z · R · Esc close"
+msgstr "↑↓ выбор · Tab · Enter инфо · e · s · u · z · R · Esc закрыть"
+
+msgid "↑↓ move · Tab · Enter on/off · s · u · z · R · Esc close"
+msgstr "↑↓ выбор · Tab · Enter вкл/выкл · s · u · z · R · Esc закрыть"
+
+msgid "↑↓ move · a add · r refresh · u remove · Esc back"
+msgstr "↑↓ выбор · a добавить · r обновить · u удалить · Esc назад"
+
+msgid "↑↓ scroll · U install updates · c check · Space automatic · Esc back"
+msgstr "↑↓ прокрутка · U установить обновления · c проверить · Space автообновление · Esc назад"
+
+msgid "↑↓ scroll · e turn on or off · s settings · u remove · Esc back"
+msgstr "↑↓ прокрутка · e вкл/выкл · s настройки · u удалить · Esc назад"
+
+msgid "↑↓ scroll · i install · / search · Esc back"
+msgstr "↑↓ прокрутка · i установить · / поиск · Esc назад"
+
+msgid "↓ scroll · y yes · n or Esc no"
+msgstr "↓ прокрутка · y да · n или Esc нет"

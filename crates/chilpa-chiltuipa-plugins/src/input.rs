@@ -89,14 +89,14 @@ impl Model {
                 };
                 if item.enabled {
                     self.expect = Some(Expect::Off(item.id.clone()));
-                    self.notice = chilpa_i18n::t("Waiting to turn the plugin off.");
+                    self.notice = chilpa_chiltuipa_lang::t("Waiting to turn the plugin off.");
                     return Request::Disable(item.id);
                 }
                 if !item.unavailable.is_empty() {
                     self.notice = with_package_name(&item.unavailable);
                     return Request::Nothing;
                 }
-                self.notice = chilpa_i18n::t("Checking what the plugin may do.");
+                self.notice = chilpa_chiltuipa_lang::t("Checking what the plugin may do.");
                 self.step = Step::Reviewing(item.id.clone(), None, Instant::now());
                 return Request::Review(item.id);
             }
@@ -118,14 +118,14 @@ impl Model {
                 if !has_form && !item.integration_available && !has_host {
                     self.notice = if item.enabled && self.unread() {
                         // Whether it has any is in the list of the plugin centre.
-                        chilpa_i18n::t("Loading…")
+                        chilpa_chiltuipa_lang::t("Loading…")
                     } else if item.enabled && self.snapshot.early {
                         // That list does not come, and this is why.
                         with_package_name(&self.snapshot.error)
                     } else if item.enabled {
-                        chilpa_i18n::t("This plugin has no settings.")
+                        chilpa_chiltuipa_lang::t("This plugin has no settings.")
                     } else {
-                        chilpa_i18n::t("Turn the plugin on first to open its settings.")
+                        chilpa_chiltuipa_lang::t("Turn the plugin on first to open its settings.")
                     };
                     return Request::Nothing;
                 }
@@ -183,7 +183,7 @@ impl Model {
                     return Request::Nothing;
                 }
                 if entry.compatible {
-                    self.notice = chilpa_i18n::t_args("Inspecting {}…", &[&entry.name]);
+                    self.notice = chilpa_chiltuipa_lang::t_args("Inspecting {}…", &[&entry.name]);
                     self.step = Step::Reviewing(entry.id.clone(), Some(entry.repository_id.clone()), Instant::now());
                     return Request::Prepare {
                         repository: entry.repository_id,
@@ -196,7 +196,7 @@ impl Model {
                     return Request::Nothing;
                 }
                 self.step = Step::Installing(entry.id.clone(), Instant::now());
-                self.notice = chilpa_i18n::t_args("Installing {}…", &[&entry.name]);
+                self.notice = chilpa_chiltuipa_lang::t_args("Installing {}…", &[&entry.name]);
                 return Request::InstallNative {
                     id: entry.id,
                     repository: entry.repository_id,
@@ -236,7 +236,7 @@ impl Model {
             let has_on_row =
                 self.tab == Tab::Catalog && self.current_catalog().is_some_and(|c| c.update);
             if !has_on_row {
-                self.notice = chilpa_i18n::t("Open Updates (Tab) to review and install updates.");
+                self.notice = chilpa_chiltuipa_lang::t("Open Updates (Tab) to review and install updates.");
                 return Request::Nothing;
             }
             if let Some(entry) = self.current_catalog() {
@@ -249,7 +249,7 @@ impl Model {
                     return Request::Nothing;
                 }
                 if entry.compatible {
-                    self.notice = chilpa_i18n::t_args("Inspecting {}…", &[&entry.name]);
+                    self.notice = chilpa_chiltuipa_lang::t_args("Inspecting {}…", &[&entry.name]);
                     self.step = Step::Reviewing(entry.id.clone(), Some(entry.repository_id.clone()), Instant::now());
                     return Request::Prepare {
                         repository: entry.repository_id,
@@ -257,7 +257,7 @@ impl Model {
                     };
                 }
                 self.step = Step::Installing(entry.id.clone(), Instant::now());
-                self.notice = chilpa_i18n::t_args("Updating {}…", &[&entry.name]);
+                self.notice = chilpa_chiltuipa_lang::t_args("Updating {}…", &[&entry.name]);
                 return Request::InstallNative {
                     id: entry.id,
                     repository: entry.repository_id,
@@ -278,7 +278,7 @@ impl Model {
                 && !row.adapter.is_empty()
             {
                 // A compatible plugin is inspected first, as from the catalog.
-                self.notice = chilpa_i18n::t_args("Inspecting {}…", &[&row.name]);
+                self.notice = chilpa_chiltuipa_lang::t_args("Inspecting {}…", &[&row.name]);
                 self.step = Step::Reviewing(row.id.clone(), Some(row.repository.clone()), Instant::now());
                 return Request::Prepare {
                     repository: row.repository.clone(),
@@ -287,7 +287,7 @@ impl Model {
             }
             if !row.repository.is_empty() && row.phase != "updated" {
                 self.step = Step::Installing(row.id.clone(), Instant::now());
-                self.notice = chilpa_i18n::t_args("Updating {}…", &[&row.name]);
+                self.notice = chilpa_chiltuipa_lang::t_args("Updating {}…", &[&row.name]);
                 return Request::InstallNative {
                     id: row.id.clone(),
                     repository: row.repository.clone(),
@@ -295,7 +295,7 @@ impl Model {
                 };
             }
         }
-        self.notice = chilpa_i18n::t("Applying plugin updates…");
+        self.notice = chilpa_chiltuipa_lang::t("Applying plugin updates…");
         Request::UpdatesApply
     }
 
@@ -306,7 +306,7 @@ impl Model {
                 "native".into(),
                 format!(
                     "{} — {}",
-                    chilpa_i18n::t("Plugins"),
+                    chilpa_chiltuipa_lang::t("Plugins"),
                     self.snapshot.native_repository
                 ),
                 false,
@@ -317,7 +317,7 @@ impl Model {
                 "third-party".into(),
                 format!(
                     "{} — {}",
-                    chilpa_i18n::t("Third-party plugins"),
+                    chilpa_chiltuipa_lang::t("Third-party plugins"),
                     self.snapshot.third_party_repository
                 ),
                 false,
@@ -352,7 +352,7 @@ impl Model {
                             confirm_remove: Some((repo_id, repo_url)),
                             confirm_again: true,
                         };
-                        self.notice = chilpa_i18n::t("Confirm again: this cannot be undone.");
+                        self.notice = chilpa_chiltuipa_lang::t("Confirm again: this cannot be undone.");
                         return Request::Nothing;
                     }
                     self.step = Step::Repositories {
@@ -362,10 +362,10 @@ impl Model {
                         confirm_remove: None,
                         confirm_again: false,
                     };
-                    self.notice = chilpa_i18n::t("Removing repository…");
+                    self.notice = chilpa_chiltuipa_lang::t("Removing repository…");
                     return Request::RemoveRepository(repo_id);
                 }
-                Input::Yes => self.notice = chilpa_i18n::t("Read the question first."),
+                Input::Yes => self.notice = chilpa_chiltuipa_lang::t("Read the question first."),
                 Input::No | Input::Esc => {
                     self.step = Step::Repositories {
                         at,
@@ -398,7 +398,7 @@ impl Model {
                         confirm_again: false,
                     };
                     if !trimmed.is_empty() {
-                        self.notice = chilpa_i18n::t("Adding plugin repository…");
+                        self.notice = chilpa_chiltuipa_lang::t("Adding plugin repository…");
                         return Request::AddRepository(trimmed);
                     }
                     return Request::Nothing;
@@ -448,7 +448,7 @@ impl Model {
                         confirm_remove: None,
                         confirm_again: false,
                     };
-                    self.notice = chilpa_i18n::t("Refreshing repository…");
+                    self.notice = chilpa_chiltuipa_lang::t("Refreshing repository…");
                     return Request::RefreshRepository(id);
                 }
             }
@@ -464,7 +464,7 @@ impl Model {
                     };
                     return Request::Nothing;
                 } else {
-                    self.notice = chilpa_i18n::t("Built-in catalogs cannot be removed.");
+                    self.notice = chilpa_chiltuipa_lang::t("Built-in catalogs cannot be removed.");
                 }
             }
             _ => {}
@@ -569,7 +569,7 @@ impl Model {
                 fields,
                 revision,
             } => {
-                self.notice = chilpa_i18n::t("Sending…");
+                self.notice = chilpa_chiltuipa_lang::t("Sending…");
                 Request::SubmitSettings {
                     id: plugin_id,
                     action,
@@ -594,7 +594,7 @@ impl Model {
                 Request::Nothing
             }
             FormOutcome::BadPath => {
-                self.notice = chilpa_i18n::t("Could not resolve that path.");
+                self.notice = chilpa_chiltuipa_lang::t("Could not resolve that path.");
                 Request::Nothing
             }
             FormOutcome::OpenLink(FormLink { url, capture, .. }) => {
@@ -617,7 +617,7 @@ impl Model {
                 if text.is_empty() {
                     Request::Nothing
                 } else {
-                    self.notice = chilpa_i18n::t_args("Copied: {}", &[&text]);
+                    self.notice = chilpa_chiltuipa_lang::t_args("Copied: {}", &[&text]);
                     Request::CopyText(text)
                 }
             }
@@ -639,7 +639,7 @@ impl Model {
                     id: plugin_id,
                     name: plugin_name,
                     version: String::new(),
-                    permissions: vec![chilpa_i18n::t(
+                    permissions: vec![chilpa_chiltuipa_lang::t(
                         "Network access, including authentication, artwork and audio servers discovered by the plugin",
                     )],
                     revision: String::new(),
@@ -705,7 +705,7 @@ impl Model {
             } => {
                 match input {
                     Input::Yes if !complete => {
-                        self.notice = chilpa_i18n::t(
+                        self.notice = chilpa_chiltuipa_lang::t(
                             "More permissions are listed than can be shown. The plugin stays off.",
                         )
                     }
@@ -714,13 +714,13 @@ impl Model {
                         self.answered_approval = Some(revision.clone());
                         if network_only {
                             self.notice =
-                                chilpa_i18n::t("Waiting to grant network access.");
+                                chilpa_chiltuipa_lang::t("Waiting to grant network access.");
                             return Request::GrantNetwork { id };
                         }
                         if local_update {
                             self.expect = Some(Expect::Updated { id, version });
                             self.notice =
-                                chilpa_i18n::t("Waiting to update the plugin.");
+                                chilpa_chiltuipa_lang::t("Waiting to update the plugin.");
                             return Request::InstallLocal {
                                 path,
                                 permission_revision: Some(revision),
@@ -732,7 +732,7 @@ impl Model {
                                 version,
                             });
                             self.notice =
-                                chilpa_i18n::t("Waiting to update the plugin.");
+                                chilpa_chiltuipa_lang::t("Waiting to update the plugin.");
                             return Request::InstallNative {
                                 id,
                                 repository,
@@ -740,17 +740,17 @@ impl Model {
                             };
                         }
                         self.expect = Some(Expect::On(id.clone()));
-                        self.notice = chilpa_i18n::t("Waiting to turn the plugin on.");
+                        self.notice = chilpa_chiltuipa_lang::t("Waiting to turn the plugin on.");
                         return Request::Enable { id, revision };
                     }
                     Input::Yes => {
                         self.notice =
-                            chilpa_i18n::t("Read all of what it asks first: Down scrolls.")
+                            chilpa_chiltuipa_lang::t("Read all of what it asks first: Down scrolls.")
                     }
                     Input::No | Input::Esc => {
                         self.step = Step::List;
                         self.answered_approval = Some(revision);
-                        self.notice = chilpa_i18n::t("The plugin stays off.");
+                        self.notice = chilpa_chiltuipa_lang::t("The plugin stays off.");
                         return Request::CancelPermissions;
                     }
                     other => self.scroll(other),
@@ -760,25 +760,25 @@ impl Model {
             Step::ConfirmCompatible(proposal) => {
                 match input {
                     Input::Yes if !proposal.complete => {
-                        self.notice = chilpa_i18n::t(
+                        self.notice = chilpa_chiltuipa_lang::t(
                             "More permissions are listed than can be shown. The plugin was not installed.",
                         );
                     }
                     Input::Yes if self.armed() => {
                         self.step = Step::List;
                         self.expect = Some(Expect::Installed(proposal.id));
-                        self.notice = chilpa_i18n::t("Waiting to install the plugin.");
+                        self.notice = chilpa_chiltuipa_lang::t("Waiting to install the plugin.");
                         return Request::InstallCompatible {
                             domains: proposal.domains,
                         };
                     }
                     Input::Yes => {
                         self.notice =
-                            chilpa_i18n::t("Read all of what it asks first: Down scrolls.")
+                            chilpa_chiltuipa_lang::t("Read all of what it asks first: Down scrolls.")
                     }
                     Input::No | Input::Esc => {
                         self.step = Step::List;
-                        self.notice = chilpa_i18n::t("The plugin was not installed.");
+                        self.notice = chilpa_chiltuipa_lang::t("The plugin was not installed.");
                     }
                     other => self.scroll(other),
                 }
@@ -788,17 +788,17 @@ impl Model {
                 match input {
                     Input::Yes if self.armed() => {
                         self.step = Step::Installing(entry.id.clone(), Instant::now());
-                        self.notice = chilpa_i18n::t_args("Installing {}…", &[&entry.name]);
+                        self.notice = chilpa_chiltuipa_lang::t_args("Installing {}…", &[&entry.name]);
                         return Request::InstallNative {
                             id: entry.id,
                             repository: entry.repository_id,
                             permission_revision: None,
                         };
                     }
-                    Input::Yes => self.notice = chilpa_i18n::t("Read the warning first."),
+                    Input::Yes => self.notice = chilpa_chiltuipa_lang::t("Read the warning first."),
                     Input::No | Input::Esc => {
                         self.step = Step::List;
-                        self.notice = chilpa_i18n::t("The plugin was not installed.");
+                        self.notice = chilpa_chiltuipa_lang::t("The plugin was not installed.");
                     }
                     other => self.scroll(other),
                 }
@@ -809,13 +809,13 @@ impl Model {
                     Input::Yes if self.armed() => {
                         self.step = Step::List;
                         self.expect = Some(Expect::Gone(id.clone()));
-                        self.notice = chilpa_i18n::t("Waiting to remove the plugin.");
+                        self.notice = chilpa_chiltuipa_lang::t("Waiting to remove the plugin.");
                         return Request::Uninstall(id);
                     }
-                    Input::Yes => self.notice = chilpa_i18n::t("Read the question first."),
+                    Input::Yes => self.notice = chilpa_chiltuipa_lang::t("Read the question first."),
                     Input::No | Input::Esc => {
                         self.step = Step::List;
-                        self.notice = chilpa_i18n::t("The plugin stays.");
+                        self.notice = chilpa_chiltuipa_lang::t("The plugin stays.");
                     }
                     other => self.scroll(other),
                 }
@@ -845,11 +845,11 @@ impl Model {
                                 revision,
                                 again: true,
                             };
-                            self.notice = chilpa_i18n::t("Confirm again: this cannot be undone.");
+                            self.notice = chilpa_chiltuipa_lang::t("Confirm again: this cannot be undone.");
                             return Request::Nothing;
                         }
                         self.step = Step::Settings;
-                        self.notice = chilpa_i18n::t("Sending…");
+                        self.notice = chilpa_chiltuipa_lang::t("Sending…");
                         return Request::SubmitSettings {
                             id,
                             action: action_key,
@@ -857,10 +857,10 @@ impl Model {
                             revision,
                         };
                     }
-                    Input::Yes => self.notice = chilpa_i18n::t("Read the warning first."),
+                    Input::Yes => self.notice = chilpa_chiltuipa_lang::t("Read the warning first."),
                     Input::No | Input::Esc => {
                         self.step = Step::Settings;
-                        self.notice = chilpa_i18n::t("Cancelled.");
+                        self.notice = chilpa_chiltuipa_lang::t("Cancelled.");
                     }
                     other => self.scroll(other),
                 }
@@ -869,7 +869,7 @@ impl Model {
             Step::Reviewing(..) | Step::Installing(..) => {
                 if matches!(input, Input::Esc | Input::No) {
                     self.step = Step::List;
-                    self.notice = chilpa_i18n::t("Cancelled.");
+                    self.notice = chilpa_chiltuipa_lang::t("Cancelled.");
                 }
                 return Request::Nothing;
             }
@@ -883,7 +883,7 @@ impl Model {
                         let trimmed = path.trim().to_string();
                         if trimmed.is_empty() {
                             self.notice =
-                                chilpa_i18n::t("Enter a path to a local plugin ZIP file.");
+                                chilpa_chiltuipa_lang::t("Enter a path to a local plugin ZIP file.");
                             self.step = Step::ZipPrompt { input: path };
                         } else {
                             self.step = Step::ZipPrompt { input: path };
@@ -1083,7 +1083,7 @@ impl Model {
             }
             Input::CheckUpdates => {
                 self.checking_updates = true;
-                self.notice = chilpa_i18n::t("Checking for plugin updates…");
+                self.notice = chilpa_chiltuipa_lang::t("Checking for plugin updates…");
                 return Request::UpdatesCheck;
             }
             Input::Space if self.tab == Tab::Updates => {

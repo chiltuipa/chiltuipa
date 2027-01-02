@@ -1,0 +1,101 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "\"{}\" is off. Turn it on with d to sync it."
+msgstr ""
+
+msgid "1 Navidrome or another OpenSubsonic server · 2 Jellyfin · 3 Plex · Esc back"
+msgstr ""
+
+msgid "Added \"{}\"."
+msgstr ""
+
+msgid "Address of the server:"
+msgstr ""
+
+msgid "Choose at least one library."
+msgstr ""
+
+msgid "Code:"
+msgstr ""
+
+msgid "Enter go on · Tab next field · Esc cancel"
+msgstr ""
+
+msgid "Enter it at:"
+msgstr ""
+
+msgid "Kept \"{}\"."
+msgstr ""
+
+msgid "No servers yet. Press a to add one."
+msgstr ""
+
+msgid "Password:"
+msgstr ""
+
+msgid "Playlists of yours that hold its songs lose them."
+msgstr ""
+
+msgid "Remove \"{}\"? These leave the library: tracks {}, albums {}, playlists {}, plays {}."
+msgstr ""
+
+msgid "The password is an API key (Space turns it on):"
+msgstr ""
+
+msgid "The server is gone from the list."
+msgstr ""
+
+msgid "This server reads only the password itself. Send it, on this network only?"
+msgstr ""
+
+msgid "User:"
+msgstr ""
+
+msgid "Waiting for the code to be entered · Esc cancel"
+msgstr ""
+
+msgid "What leaves the library with \"{}\" could not be read, so nothing was removed. Try again."
+msgstr ""
+
+msgid "Working…"
+msgstr ""
+
+msgid "does not answer"
+msgstr ""
+
+msgid "no"
+msgstr ""
+
+msgid "off"
+msgstr ""
+
+msgid "plain http"
+msgstr ""
+
+msgid "syncing"
+msgstr ""
+
+msgid "y removes · any other key keeps it"
+msgstr ""
+
+msgid "y removes, any other key keeps it."
+msgstr ""
+
+msgid "y sends the password · n cancels"
+msgstr ""
+
+msgid "yes"
+msgstr ""
+
+msgid "↑↓ move · Enter choose · Esc cancel"
+msgstr ""
+
+msgid "↑↓ move · Space choose · Enter add the server · Esc cancel"
+msgstr ""
+
+msgid "↑↓ move · a add · s sync · d turn off or on · x remove · Esc close"
+msgstr ""

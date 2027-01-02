@@ -1,0 +1,49 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Chilpa\n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: 2026-12-11 19:31+0800\n"
+"Last-Translator: Lushih Hsieh <bruce (at) mail.kh.edu.tw>\n"
+"Language-Team: zh_TW\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Poedit 3.10\n"
+
+msgid "About the album"
+msgstr "關於此專輯"
+
+msgid "Album credits"
+msgstr "專輯製作名單"
+
+msgid "Fetching more about it from the internet…"
+msgstr "正在從網路取得更多資訊…"
+
+msgid "Link"
+msgstr "連結"
+
+msgid "More about it could not be fetched; this is what is on disk"
+msgstr "無法取得更多資訊；以下是磁碟上的內容"
+
+msgid "Nothing is known about it"
+msgstr "沒有相關資訊"
+
+msgid "Signal path"
+msgstr "訊號路徑"
+
+msgid "Source of the text"
+msgstr "文字來源"
+
+msgid "Summary"
+msgstr "摘要"
+
+msgid "The answer about the track could not be read"
+msgstr "無法讀取關於曲目的回應"
+
+msgid "Verdict"
+msgstr "判定"
+
+msgid "Where it comes from"
+msgstr "來源出處"

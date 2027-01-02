@@ -175,7 +175,7 @@ The page the program opens on is `:start home` or `:start albums` (`start = albu
 
 `:skipsilent on` (`skip_silent = on` in the file, off by default) leaves runs of silent filler tracks out of playback. It applies only when a track is started on a record's page; playing a whole record (the record's row in a list, or the play and queue actions of the whole record) does not honour it.
 
-**Language:** `:language` or `:go language` opens the language menu with each language named in itself ("Deutsch", "日本語") and saves your choice in Chilpa's settings (`appearance.language` on `:go settings` does the same). To override the language for one run only without saving it, start with `--language CODE` (`de`, `en`, `es`, `fr`, `ja`, `nl`, `pt`, `ru`, `zh_TW`).
+**Language:** `:language` or `:go language` opens the language menu with each language named in itself ("Deutsch", "日本語", "한국어") and saves your choice in Chilpa's settings (`appearance.language` on `:go settings` does the same). To override the language for one run only without saving it, start with `--language CODE` (`de`, `en`, `es`, `fr`, `ja`, `ko`, `nl`, `pt`, `ru`, `zh_TW`). A system set to Korean (`LC_ALL`, `LC_MESSAGES`, or `LANG` such as `ko_KR.UTF-8`) selects Korean automatically when no language is saved. The Korean translation was made by an AI and has not yet been read by a Korean speaker; corrections are welcome.
 
 ### What chiltuipa does not ask online
 

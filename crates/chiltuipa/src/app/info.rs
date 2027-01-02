@@ -35,10 +35,10 @@ impl App {
             })
             .unwrap_or_else(|| self.now.path.clone());
         if path.is_empty() {
-            self.notice = self.api.t("Nothing to show information about");
+            self.notice = crate::lang::t("Nothing to show information about");
             return;
         }
-        let title = self.api.t("Track and album information");
+        let title = crate::lang::t("Track and album information");
         let known = self.known_of(cursor, &path);
         self.menu = None;
         self.info = Some(Info { path, title: title.clone(), shown: Vec::new(), loading: false, known });
@@ -75,7 +75,7 @@ impl App {
             match parse(&said) {
                 Ok(part) => part,
                 Err(why) => {
-                    app.notice = why.to_string();
+                    app.notice = crate::lang::translate(&why.to_string());
                     Part::default()
                 }
             }

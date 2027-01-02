@@ -4,7 +4,7 @@
 //! The deck keeps the answer of the rules in memory, so a refill is a slice of it and a new order a
 //! shuffle: it never asks the library.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// A small generator (xorshift64*): the order must be mixed, not secret, and a seed makes a test repeatable.
 struct Mixer(u64);
@@ -25,14 +25,16 @@ impl Mixer {
 pub struct Deck {
     mixer: Mixer,
     pool: Vec<String>,
-    order: Vec<String>,
+    /// Indices into `pool`, so a shuffle swaps numbers instead of cloning every path.
+    order: Vec<usize>,
     next: usize,
-    played: HashSet<String>,
+    /// One flag per entry in `pool` for songs already returned in this round.
+    played: Vec<bool>,
 }
 
 impl Deck {
     pub fn new(seed: u64, pool: Vec<String>) -> Deck {
-        Deck { mixer: Mixer(seed | 1), pool, order: Vec::new(), next: 0, played: HashSet::new() }
+        Deck { mixer: Mixer(seed | 1), pool, order: Vec::new(), next: 0, played: Vec::new() }
     }
 
     /// How many songs the rules give.
@@ -50,13 +52,15 @@ impl Deck {
     }
 
     fn shuffled(&mut self) {
-        self.order = self.pool.clone();
+        self.order.clear();
+        self.order.extend(0..self.pool.len());
         for i in (1..self.order.len()).rev() {
             let j = self.mixer.below(i + 1);
             self.order.swap(i, j);
         }
         self.next = 0;
         self.played.clear();
+        self.played.resize(self.pool.len(), false);
     }
 
     /// The next `n` songs; at the end of the order, a new one is made of all of them. Fewer than `n`
@@ -65,10 +69,10 @@ impl Deck {
         let mut out = Vec::with_capacity(n);
         while out.len() < n {
             if self.next >= self.order.len() {
-                let last = self.order.last().cloned();
+                let last = self.order.last().copied().and_then(|i| self.pool.get(i).cloned());
                 self.shuffled();
                 // The new order does not start with the song that ended the old one.
-                if self.order.len() > 1 && self.order.first() == last.as_ref() {
+                if self.order.len() > 1 && last.as_deref() == self.order.first().map(|&i| self.pool[i].as_str()) {
                     let at = 1 + self.mixer.below(self.order.len() - 1);
                     self.order.swap(0, at);
                 }
@@ -76,10 +80,10 @@ impl Deck {
                     break;
                 }
             }
-            let song = self.order[self.next].clone();
+            let idx = self.order[self.next];
             self.next += 1;
-            self.played.insert(song.clone());
-            out.push(song);
+            self.played[idx] = true;
+            out.push(self.pool[idx].clone());
         }
         out
     }
@@ -87,12 +91,20 @@ impl Deck {
     /// A window came back to music that was queued before it left: these songs were given already, so the order goes
     /// on with the others and none of them comes before all were played. When all were given, a new round starts.
     pub fn mark_given(&mut self, given: &HashSet<String>) {
-        let mut rest: Vec<String> = self.pool.iter().filter(|s| !given.contains(*s)).cloned().collect();
+        let mut rest = Vec::with_capacity(self.pool.len());
+        self.played.clear();
+        self.played.resize(self.pool.len(), false);
+        for (idx, song) in self.pool.iter().enumerate() {
+            if given.contains(song) {
+                self.played[idx] = true;
+            } else {
+                rest.push(idx);
+            }
+        }
         for i in (1..rest.len()).rev() {
             let j = self.mixer.below(i + 1);
             rest.swap(i, j);
         }
-        self.played = self.pool.iter().filter(|s| given.contains(*s)).cloned().collect();
         self.order = rest;
         self.next = 0;
     }
@@ -102,16 +114,34 @@ impl Deck {
     pub fn refresh(&mut self, pool: Vec<String>) {
         // At the end of a round nothing counts as played any more: the new answer is a new round.
         if self.round_over() {
-            self.played.clear();
+            self.played.fill(false);
         }
-        let wanted: HashSet<&String> = pool.iter().collect();
-        let mut rest: Vec<String> = self.order.split_off(self.next.min(self.order.len())).into_iter().filter(|s| wanted.contains(s)).collect();
-        let known: HashSet<String> = rest.iter().cloned().chain(self.played.iter().cloned()).collect();
-        for song in pool.iter().filter(|s| !known.contains(*s)) {
-            let at = self.mixer.below(rest.len() + 1);
-            rest.insert(at, song.clone());
+        let new_index: HashMap<&str, usize> = pool.iter().enumerate().map(|(i, s)| (s.as_str(), i)).collect();
+        let mut played = vec![false; pool.len()];
+        for (old_idx, song) in self.pool.iter().enumerate() {
+            if self.played.get(old_idx).copied().unwrap_or(false) {
+                if let Some(&new_idx) = new_index.get(song.as_str()) {
+                    played[new_idx] = true;
+                }
+            }
         }
-        self.played.retain(|s| wanted.contains(s));
+        let mut rest = Vec::with_capacity(pool.len());
+        let mut in_rest = vec![false; pool.len()];
+        for &old_idx in &self.order[self.next.min(self.order.len())..] {
+            if let Some(&new_idx) = new_index.get(self.pool[old_idx].as_str()) {
+                if !in_rest[new_idx] {
+                    in_rest[new_idx] = true;
+                    rest.push(new_idx);
+                }
+            }
+        }
+        for (new_idx, song) in pool.iter().enumerate() {
+            if !in_rest[new_idx] && !played[new_idx] && new_index.get(song.as_str()) == Some(&new_idx) {
+                let at = self.mixer.below(rest.len() + 1);
+                rest.insert(at, new_idx);
+            }
+        }
+        self.played = played;
         self.order = rest;
         self.next = 0;
         self.pool = pool;
@@ -195,5 +225,47 @@ mod tests {
         assert!(rest.iter().all(|s| !played.contains(s)), "nothing played comes again in this round");
         assert_eq!(rest.len(), 12);
         assert_eq!(deck.len(), 20);
+    }
+
+    #[test]
+    fn mark_given_skips_already_given_songs_until_the_next_round() {
+        let pool = songs(6);
+        let mut deck = Deck::new(9, pool.clone());
+        let given: HashSet<String> = pool[..4].iter().cloned().collect();
+        deck.mark_given(&given);
+        let rest = deck.take(2);
+        assert!(rest.iter().all(|s| !given.contains(s)), "{rest:?}");
+        assert!(deck.round_over());
+        let next_round = deck.take(6);
+        assert_eq!(next_round.len(), 6);
+        assert_ne!(rest.last(), next_round.first());
+        let all: HashSet<String> = pool.into_iter().collect();
+        deck.mark_given(&all);
+        assert!(deck.round_over());
+        assert_eq!(deck.take(6).len(), 6);
+    }
+
+    #[test]
+    fn refresh_after_round_over_starts_a_new_round() {
+        let pool = songs(5);
+        let mut deck = Deck::new(13, pool.clone());
+        assert_eq!(deck.take(5).len(), 5);
+        assert!(deck.round_over());
+        deck.refresh(pool.clone());
+        let mut next_round = deck.take(5);
+        next_round.sort();
+        assert_eq!(next_round, pool);
+    }
+
+    #[test]
+    fn refresh_with_shrinking_pool_and_duplicates_keeps_round_bounded() {
+        let mut deck = Deck::new(17, vec!["a".into(), "b".into(), "a".into(), "c".into()]);
+        let first = deck.take(2);
+        deck.refresh(vec!["a".into(), "a".into(), "d".into()]);
+        let rest = deck.take(3);
+        assert!(rest.len() == 3);
+        assert!(rest.contains(&"d".to_string()));
+        assert!(deck.len() == 3);
+        assert!(first.iter().chain(&rest).all(|s| ["a", "b", "c", "d"].contains(&s.as_str())));
     }
 }

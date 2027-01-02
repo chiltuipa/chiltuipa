@@ -1199,17 +1199,21 @@ fn spawn_radio_stream() -> (String, Arc<AtomicBool>) {
                 continue;
             };
             stream.set_nonblocking(false).unwrap();
-            let mut buf = [0u8; 2048];
-            let _ = stream.read(&mut buf);
-            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nicy-name: Test Radio\r\n\r\n");
-            let _ = stream.write_all(&wav_header);
-            let chunk = vec![0u8; 1600];
-            for _ in 0..200 {
-                if s.load(Ordering::Acquire) || stream.write_all(&chunk).is_err() {
-                    break;
+            let s = Arc::clone(&s);
+            let wav_header = wav_header.clone();
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nicy-name: Test Radio\r\n\r\n");
+                let _ = stream.write_all(&wav_header);
+                let chunk = vec![0u8; 1600];
+                for _ in 0..200 {
+                    if s.load(Ordering::Acquire) || stream.write_all(&chunk).is_err() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(25));
                 }
-                std::thread::sleep(Duration::from_millis(25));
-            }
+            });
         }
     });
     (format!("http://127.0.0.1:{port}/live.wav"), stop)

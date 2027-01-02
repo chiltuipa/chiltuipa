@@ -158,8 +158,11 @@ fn ordered_edition_items(rows: &[chilpa_api::TrackRow], entries: Vec<chilpa_api:
             last_disc = Some(disc);
             last_work = None;
             let count = rows[index..].iter().take_while(|next| next.disc.max(1) == disc).count();
-            let label = disc_labels.get(&disc).cloned().unwrap_or_else(|| chilpa_i18n::t_args("Disc {}", &[&disc.to_string()]));
-            let songs = chilpa_i18n::tf("{} song", "{} songs", count as i64, &[&count.to_string()]);
+            let label = disc_labels
+                .get(&disc)
+                .map(|l| crate::lang::translate(l))
+                .unwrap_or_else(|| crate::lang::t_args("Disc {}", &[&disc.to_string()]));
+            let songs = crate::lang::tf("{} song", "{} songs", count as i64, &[&count.to_string()]);
             items.push(Item::Heading(format!("{label} · {songs}")));
         }
         let work_key = work.as_ref().map(|text| (disc, text.clone()));

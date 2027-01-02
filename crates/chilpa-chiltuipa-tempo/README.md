@@ -1,0 +1,59 @@
+# chilpa-chiltuipa-tempo
+
+A song at another speed with the same pitch, steady or beat by beat, and a short voice a semitone higher or lower with its own colour. Plain samples in and out; no devices, no network, no terminal, no Chilpa, no dependency. It is for DJ mode ([#445](https://github.com/chiltuipa/chiltuipa/issues/445)); nothing uses it yet.
+
+```rust
+// Beat on beat: the beats of this song (seconds of its file) are heard when those of the other song are.
+let speeds = Speeds::beats(&beats_of_the_other, &beats_of_this)?   // each beat has a speed of its own
+    .and_then(0.0, 2.0, 1.0)?;                                     // then, within 2 s, back to its own tempo
+let mut song = Stretch::new(44_100, 2, speeds)?;
+song.push(&samples);                                               // from the first of those beats on
+let heard = song.pull(&mut block);
+
+let answer = shift(&voice, 44_100, 1, -1.0)?;                      // a semitone down
+```
+
+`Speeds::new` takes the speed points of a mix sheet, and `Speeds::points` gives them back. The same samples and speeds give the same samples, whatever the size of the blocks. At its own speed a song comes out bit by bit as it went in, also after the way back.
+
+## How
+
+- **Speed:** the song is played as recorded. When it has run away from where it should be, it goes on up to 25 ms further ahead or back, at the place that sounds most alike, with a crossing of 24 ms. No crossing touches a drum hit, so each hit is the recorded one, once. Before a hit the song is brought closer to its place.
+- **Voice:** a sung vowel is one small wave after another. The waves are set closer together or further apart and are not changed themselves, so the pitch moves and the colour stays. Consonants and breath have no such wave and stay as they are.
+
+## Measured
+
+On 27 songs (15 s from the middle of each, many styles), 16 recordings of drums and 16 singing voices, all fetched for the measurement and not kept. Drum hits are compared with the place they should have. "Notes" is how far the spectrum of each moment is from that of the record at the same place: more below 0 dB is closer. "Worst" is the worst tenth of all moments.
+
+| Full songs, speed | 0.90 | 0.94 | 0.96 | 0.98 | 1.02 | 1.04 | 1.06 | 1.10 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| hits, 95 of 100 within | 8.5 ms | 7.8 ms | 7.9 ms | 8.5 ms | 8.3 ms | 7.9 ms | 7.5 ms | 7.5 ms |
+| notes | -26 dB | -29 dB | -31 dB | -32 dB | -32 dB | -30 dB | -28 dB | -25 dB |
+| notes, worst | -14 dB | -16 dB | -19 dB | -22 dB | -19 dB | -15 dB | -13 dB | -12 dB |
+
+- About 2 of 100 hits are more than 15 ms away, at every speed and with every library alike, so part of that is the measuring.
+- **The limit:** nothing breaks at one speed, it gets worse step by step, and faster gets worse sooner than slower. By these figures a full song can be played up to 6 % slower and 4 % faster with the worst moments at -15 dB or better. A voice alone loses less: -18 dB in the worst moments at 10 %. For drums alone the worst moments are at -9 dB at 8 % faster, though every hit stays whole.
+- **A semitone** (16 voices, both ways): the pitch is within 3.4 cents in half of all moments and within 19 in 95 of 100. The colour is 2.6 dB from the record; a record that is only turned faster is 5.8 dB away.
+- **Processor time** on x86-64, one thread: a minute of two channels in about 0.1 s; a voice of 10 s in about 0.05 s. Not measured on 64-bit ARM yet.
+
+## Why not a library
+
+Full songs at 0.94 and 1.06, the same music and the same measurement. "Attack" is how much weaker a drum hit jumps up than on the record.
+
+| | Licence | Hits, 95 of 100 within | Attack | Notes | Notes, worst | Times faster than playing |
+| --- | --- | --- | --- | --- | --- | --- |
+| this crate | MIT | 7.8 / 7.5 ms | 0 / 0 dB | -29 / -28 dB | -16 / -13 dB | 360 |
+| Signalsmith Stretch (`signalsmith-stretch` 0.1.3) | MIT, C++ | 1.9 / 1.2 ms | -1.4 / -1.1 dB | -22 / -22 dB | -17 / -17 dB | 72 |
+| `timestretch` 0.17.0 | MIT, Rust | 11.3 / 2.0 ms | -0.3 / -0.1 dB | -17 / -18 dB | -11 / -11 dB | 43 |
+| Bungee (`bungee-rs` 0.1.1) | MPL-2.0, C++ | 1.5 / 0.9 ms | -1.3 / -0.9 dB | -21 / -21 dB | -16 / -15 dB | 64 |
+
+Rubber Band is GPL and cannot be used here; it was measured once as a yardstick (attack -1.1 dB, notes -13 dB). It is known to sound good, so the notes column shows how close a sound is to the record and not how pleasant it is.
+
+This crate was taken because the drum hits stay whole, most moments are closest to the record, it takes the least time (which counts on small ARM computers), and no package needs a C++ compiler for it. For a semitone its colour is also the closest: 2.6 dB, against 3.1 with Rubber Band and 3.8 with Signalsmith Stretch, whose pitch is steadier (5 cents instead of 19). **Signalsmith Stretch is better in the worst moments of a full song from about 4 % faster on.** If listening shows that this matters, it is the one to take, and `Speeds` stays as it is.
+
+## Limits
+
+- **Nobody has listened to it yet.** The figures say how close the sound is to the record, not whether a change is enjoyed.
+- Where drums follow each other within about 40 ms (a roll), there is no room for a crossing between them. The song then runs up to 35 ms off its place and goes on at the right one through a hit.
+- `shift` is for one voice alone. For music, or two voices at once, it finds no wave and changes little. The higher the voice, the less is gained over turning the record faster: at 220 Hz and above the harmonics lie too far apart to tell the colour between them.
+
+To hear it: `cargo run --release -p chilpa-chiltuipa-tempo --example render -- speed 1.05 44100 2 < song.f32 > out.f32` (raw 32-bit floats). Without arguments it shows the processor time.

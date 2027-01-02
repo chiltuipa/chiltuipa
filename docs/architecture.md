@@ -7,57 +7,14 @@ terminal's keys into the ones the facade reads.
 
 ## Crates
 
-- `chiltuipa`: the program and its library, described below.
-- `chilpa-chiltuipa-silent` (core crate, no terminal code, no dependency): the one rule for silent filler tracks before a hidden
-  song: title `[silence]`, under ten seconds, at least three in a row. Page, queue and skip all use it.
-- `chilpa-chiltuipa-ratings` (core crate, no terminal code, no dependency): the scale of a rating (whole stars,
-  0 is unrated) and what a number key does to it ([README](../crates/chilpa-chiltuipa-ratings/README.md)). The terminal
-  part is `crates/chiltuipa/src/app/rating.rs`; the rating is read and written through `chilpa-api` only.
-- `chilpa-chiltuipa-settings` (core crate, no terminal code): the settings page as data, generated from Chilpa's own
-  schema (`settings_schema`, `settings_rows`): rows, values, search through the facade, and the questions asked
-  before a change that touches playback, needs a restart, is wide in effect or runs a button; a row whose setting has a
-  page of its own names that page and the thing on it (`Page`)
-  ([README](../crates/chilpa-chiltuipa-settings/README.md)). It writes nothing; a change is returned as a request.
-- `chilpa-chiltuipa-tui-settings` (terminal crate): draws that page and reads its keys. The connecting part is
-  `crates/chiltuipa/src/app/settings.rs`; every write goes through `App::set` or the facade's `maintain`.
-- `chilpa-chiltuipa-outputs` (core crate, no terminal code): the outputs page as data: Chilpa's audio stacks, their outputs,
-  the chosen one, and the engine's own words for each ([README](../crates/chilpa-chiltuipa-outputs/README.md)). A choice is returned
-  as a request.
-- `chilpa-chiltuipa-tui-outputs` (terminal crate): draws that page and reads its keys
-  ([README](../crates/chilpa-chiltuipa-tui-outputs/README.md)). The connecting part is `crates/chiltuipa/src/app/outputs.rs`.
-- `chilpa-chiltuipa-plugins` (core crate, no terminal code): the plugins page as data, read from the plugin centre's
-  document: what is installed, what each plugin asks to be allowed, and the steps to turn one on, off or remove it
-  ([README](../crates/chilpa-chiltuipa-plugins/README.md)). A step is returned as a request.
-- `chilpa-chiltuipa-tui-plugins` (terminal crate): draws that page and reads its keys
-  ([README](../crates/chilpa-chiltuipa-tui-plugins/README.md)). The connecting part is `crates/chiltuipa/src/app/plugins.rs`.
-- `chilpa-chiltuipa-serverlist` (core crate, no terminal code): the music servers page as data: the servers, the steps of adding
-  one, the question before one is removed, and a typed password that is wiped ([README](../crates/chilpa-chiltuipa-serverlist/README.md)).
-  A step is returned as a request.
-- `chilpa-chiltuipa-tui-serverlist` (terminal crate): draws that page and reads its keys
-  ([README](../crates/chilpa-chiltuipa-tui-serverlist/README.md)). The connecting part is `crates/chiltuipa/src/app/servers.rs`.
-- `chilpa-chiltuipa-radio` (core crate, no terminal code): internet radio as data: station addresses, `.m3u` / `.pls` lists,
-  saved stations, reconnect backoff, and Radio Browser search. Every hop of a public address is checked so a
-  playlist cannot send the client to a loopback or private host ([README](../crates/chilpa-chiltuipa-radio/README.md)).
-- `chilpa-chiltuipa-tui-radio` (terminal crate): draws the saved stations page and Radio Browser search
-  ([README](../crates/chilpa-chiltuipa-tui-radio/README.md)). The page is connected in `crates/chiltuipa/src/app/radio.rs`; the station that plays is `crates/chiltuipa/src/station.rs`, used by a window that plays by itself and by the player process.
-- `chilpa-chiltuipa-lyricview` (core crate, no terminal code): Chilpa's lyrics answer as rows for a sheet, with the sung line
-  marked; it reads the answer and fetches nothing. The connecting part is `crates/chiltuipa/src/app/lyricpage.rs`.
-- `chilpa-chiltuipa-info` (core crate, no terminal code): Chilpa's answers about a track and its album (tags, credits,
-  quality, signal path, the fetched text) as rows for a sheet; it reads the answers and fetches nothing. The
-  connecting part is `crates/chiltuipa/src/app/info.rs`.
-- `chilpa-chiltuipa-open` (core crate, no terminal code; depends on `url` only): what a launch or `:open` asks to open,
-  files and folders or an https music link, checked before anything is read, and `plain`, which cleans a text
-  from outside for a notice ([README](../crates/chilpa-chiltuipa-open/README.md)). The terminal part is
-  `crates/chiltuipa/src/app/open.rs`; the files are read and the link resolved through `chilpa-api`.
-- `chilpa-chiltuipa-timers` (core crate, no terminal code, no dependency): the sleep timer's time left in whole minutes and the loop's marks as clocks ([README](../crates/chilpa-chiltuipa-timers/README.md)). The terminal part is `crates/chiltuipa/src/app/timers.rs`.
-- `chilpa-chiltuipa-media` (core crate, Linux): a media control server (MPRIS) under a name, identity and desktop entry
-  the caller gives, so that the lock screen and the media widget do not say "Chilpa"
-  ([README](../crates/chilpa-chiltuipa-media/README.md)).
-- `chilpa-chiltuipa-remote` (core crate, no terminal code, no Chilpa crate): the control protocol of the player
-  process of [#38](https://github.com/chiltuipa/chiltuipa/issues/38): JSON messages, length-prefixed
-  frames, limits and the version rule, the state model and the mirror (snapshot plus changes, stable item ids, stale answers; and the Unix socket transport with one writer thread per client). It
-  depends on `serde`, `serde_json`, `base64` and, on Unix, `libc`, all in Chilpa's lock ([README](../crates/chilpa-chiltuipa-remote/README.md)).
-- `chilpa-chiltuipa-tui-player` (frontend crate, no terminal drawing, no `chilpa-api`): the player host of [#38](https://github.com/chiltuipa/chiltuipa/issues/38). One process owns sound and queue and windows are clients on the Unix socket of `chilpa-chiltuipa-remote`: accept loop, `Hello`/`Welcome`/`Refused` with the version rule, one reader thread and one writer per client, one command loop that checks ids against the model, asks an `Engine` (a trait, made on the loop thread by a factory so that it need not be `Send`; `crates/chiltuipa/src/player` puts the facade behind it) and sends the changes it observes, takes `path:` track references and `PlayTracks`, the limits (16 windows, 200 commands a second each) and the quiet period. It depends on `chilpa-chiltuipa-remote` only ([README](../crates/chilpa-chiltuipa-tui-player/README.md)).
+`chiltuipa` is the program and its library, described below. Every other crate is described in a file of its own in
+[`docs/crates/`](crates/), named like the crate: what it does, which part connects it to the window, and why it needs what
+it depends on. There is no list here, so that two changes that each add a crate do not touch the same lines.
+
+The crates `chilpa-chiltuipa-tui-*` are the terminal parts; the other `chilpa-chiltuipa-*` are core crates without any terminal
+code. `scripts/setup.sh` copies all of them into Chilpa, whose workspace takes them by a pattern; what a crate adds to
+Chilpa's shared files is in [`scripts/patches/<crate>/`](../scripts/patches/)
+([how](CONVENTIONS.md#what-a-crate-adds-to-chilpas-files)).
 
 ## Modules
 
@@ -80,25 +37,6 @@ All in `crates/chiltuipa/src`; the library is `lib.rs`, the program is `main.rs`
 | `cli.rs` | The options as one table: `--help`, the manual page (`--man`) and the completion for bash, zsh and fish are made from it. |
 | `media.rs` | The desktop's media controls (the lock screen, the media widget, the media keys) under the name `chiltuipa`, through `chilpa-chiltuipa-media`: the desktop's commands run the actions of the keys, and what plays, its status, its position and the volume are told back on each tick. `main` starts it; Chilpa's own media controls are not started (see Media controls below). |
 | `player/` | The engine of the player process (`player/engine.rs`, `FacadeEngine`): Chilpa's facade behind the `Engine` trait of `chilpa-chiltuipa-tui-player`. It reads the active queue buffer as rows with keys that stay with their entries, reads them again only when the facade's revision or the library changed, gives a number to every entry that is not a library track and keeps its text, and does what the host asks through the facade's own calls. `player/process.rs` and `player/front.rs` make it the player process (`chiltuipa player`, `:detach`), and `app/remote.rs` with `player/client.rs` are the window of it. |
-
-## Other crates
-
-| Crate | What it does |
-| --- | --- |
-| `chilpa-chiltuipa-ban` | Whether a song names a banned artist, as its artist or as a stated guest: names compared whole without case, accents or "The"; "feat." and its like taken apart; strings in, yes or no out | 
-| `chilpa-chiltuipa-copies` | The copies of an album (formats, resolutions, rips, an SACD image with its files) as one entry, and the best copy by a written rule. Plain data, no terminal code, no dependency (only `proptest` for its tests, see [dependencies](dependencies.md)); [README](../crates/chilpa-chiltuipa-copies/README.md). The terminal part that shows it comes after the split of `app.rs`. It carries no user-visible text, so no `.po` msgid comes with it. |
-| `chilpa-chiltuipa-playlists` | What a playlist screen decides apart from drawing: what a playlist may be called, the `:playlist` command words, the picker that chooses where tracks go, the one question before a delete, what a playlist file (M3U, M3U8) names, which songs are marked, where they go as a block, and what can be undone and redone. Plain data, no terminal code, no dependency (only `proptest` for its tests); [README](../crates/chilpa-chiltuipa-playlists/README.md). Playlists are read and written through `chilpa-api` in Chilpa's own storage; no format is added. Its errors are enums whose `Display` is the English msgid; the terminal part passes them through `t()`. |
-| `chilpa-chiltuipa-mouse` | What a mouse does in the window, from where things were drawn: the hit map (tabs, rows, progress line), double clicks and the wheel. Plain data, no terminal code, no dependency (only `proptest` for its tests); [README](../crates/chilpa-chiltuipa-mouse/README.md). The terminal part is `crates/chiltuipa/src/app/mouse.rs`. It carries no user-visible text. |
-| `chilpa-chiltuipa-home` | The data of the home page: the sections, their order and size as Chilpa keeps them (`ui.home.sections`, read only), what to ask `chilpa-api` for each, and the first page. No terminal code; depends on `serde_json` only; [README](../crates/chilpa-chiltuipa-home/README.md). It carries no user-visible text (titles are msgids Chilpa already holds), so no `.po` msgid comes with it. The page itself is `app/screens/home.rs`. |
-| `chilpa-chiltuipa-mix` | A playlist from one song: reads the library once (`Library`), scores it against a seed from tags and play history and returns songs with a reason each; deterministic, no server asked. No terminal code, no dependency (only `proptest` for its tests); [rules](more-like-this.md). It carries English reason text and the same reasons as data; the terminal part words them through `chilpa_i18n` and brings the `.po` msgids. |
-| `chilpa-chiltuipa-beats` | Beats, the first beat of the bar and phrases of a piece of a song, each with a certainty measured on music marked by people, and how sure four bars on end are; for DJ mode, not used yet. Calculates a small open model whose file the caller hands in, or does without one. No terminal code, no files, no network; depends on `sha2` only; [README](../crates/chilpa-chiltuipa-beats/README.md). |
-| `chilpa-chiltuipa-dj-judge` | Judges a finished change from one song to the next from its sound alone, and a blind test for people; the program `chiltuipa-dj-judge`, for those who build DJ mode and not part of the player. No Chilpa crate; depends on `serde_json` only (`proptest` and `chilpa-chiltuipa-mixer` for its tests); [README](../crates/chilpa-chiltuipa-dj-judge/README.md). |
-| `chilpa-chiltuipa-voices` | Where somebody sings or raps in a song, when each line begins and ends, and where a change touches no word; for DJ mode, not used yet. Calculates a small open model whose file the caller hands in, and checks lyrics with times against the sound. No terminal code, no files, no network; depends on `sha2` only; [README](../crates/chilpa-chiltuipa-voices/README.md). |
-| `chilpa-chiltuipa-dj-plan` | Where DJ mode leaves a song, where the next one comes in and which kind of change fits, from what was found out about both; planned anew while music plays, and always with a plain change ready. For DJ mode, not used yet. No terminal code, no dependency (only `proptest` for its tests); [README](../crates/chilpa-chiltuipa-dj-plan/README.md). It carries English reasons and the same reasons as data; the terminal part will word them through `chilpa_i18n`. |
-| `chilpa-chiltuipa-radio` | Internet radio as data: address checks, playlist files, saved stations, error wording, reconnect backoff, and Radio Browser search. No terminal code; [README](../crates/chilpa-chiltuipa-radio/README.md). The terminal part is `chilpa-chiltuipa-tui-radio`. |
-| `chilpa-chiltuipa-tui-radio` | Draws the radio stations page. The page is connected in `crates/chiltuipa/src/app/radio.rs`; the station that plays is `crates/chiltuipa/src/station.rs`, used by a window that plays by itself and by the player process. |
-
-A core crate is copied into Chilpa by `scripts/setup.sh` and added to the workspace and to `tools/lint/arquitectura` by the patch in `scripts/patches/`.
 
 ## Invariants
 

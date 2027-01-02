@@ -18,7 +18,8 @@ impl App {
     /// way to leave is on every one.
     pub fn hints(&mut self) -> String {
         let said = self.hints_of_page();
-        self.with_menu_hint(said)
+        let with_menu = self.with_menu_hint(said);
+        crate::lang::translate_parts(&with_menu)
     }
 
     /// "o menu" before "? keys" when the row under the cursor has a menu and nothing lies over the page. The line stays
@@ -38,9 +39,9 @@ impl App {
     fn hints_of_page(&mut self) -> String {
         let nav_quit = self.api.shortcut_shown("nav.quit").replace(" + ", "+");
         let quit = if crate::player::AVAILABLE && !self.config.quit_stops_music {
-            chilpa_i18n::t_args("quit {} · :q", &[&nav_quit])
+            crate::lang::t_args("quit {} · :q", &[&nav_quit])
         } else {
-            chilpa_i18n::t_args("quit {} or :q", &[&nav_quit])
+            crate::lang::t_args("quit {} or :q", &[&nav_quit])
         };
         if self.immersive && self.sheet.is_none() && self.menu.is_none() && self.picker.is_none() && self.confirm.is_none() {
             let focus = self.api.shortcut_shown("ui.focusMode");
@@ -50,30 +51,30 @@ impl App {
                 chilpa_i18n::t_args("{} or Esc back", &[&keys::typed(&focus)])
             };
             if self.immersive_radio_active() {
-                return format!("{back} · {} · {quit}", chilpa_i18n::t("↑↓ station · Space play/pause · ? keys"));
+                return format!("{back} · {} · {quit}", crate::lang::t("↑↓ station · Space play/pause · ? keys"));
             }
-            return format!("{back} · {} · {quit}", chilpa_i18n::t("Space play/pause · ? keys"));
+            return format!("{back} · {} · {quit}", crate::lang::t("Space play/pause · ? keys"));
         }
         if let Some(page) = self.active_full_page().filter(|_| self.sheet.is_none() && self.queue.is_none()) {
-            let line = self.page_key_line(page);
+            let line = crate::lang::translate(&self.page_key_line(page));
             return match page {
                 super::FullPage::Outputs => {
-                    let quit = format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+                    let quit = crate::lang::translate(&format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+")));
                     format!("{line} · {quit}")
                 }
                 super::FullPage::Servers => {
                     // The page has a line of its own with the keys of each step.
-                    format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+"))
+                    crate::lang::translate(&format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+")))
                 }
                 super::FullPage::Radio => {
-                    let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+                    let quit = format!("{} {}", crate::lang::translate(&self.api.t("quit")), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
                     let focus = self.api.shortcut_shown("ui.focusMode");
                     let show_cover = self.radio_page.as_ref().is_some_and(|p| matches!(p.mode, super::radio::RadioMode::List | super::radio::RadioMode::SearchResults { .. }));
-                    let cover = if !show_cover || focus.is_empty() { String::new() } else { format!(" · {}", chilpa_i18n::t_args("{} cover", &[&keys::typed(&focus)])) };
+                    let cover = if !show_cover || focus.is_empty() { String::new() } else { format!(" · {}", crate::lang::translate(&chilpa_i18n::t_args("{} cover", &[&keys::typed(&focus)]))) };
                     format!("{line}{cover} · {quit}")
                 }
                 _ => {
-                    let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+                    let quit = format!("{} {}", crate::lang::translate(&self.api.t("quit")), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
                     format!("{line} · {quit}")
                 }
             };
@@ -100,28 +101,28 @@ impl App {
         }
         let marked = self.marked_count() > 0;
         if marked && self.queue.is_some() {
-            return format!("{} · ? keys · {quit}", self.api.t("Marked: C copy · x mark · v mark to here · Esc unmark"));
+            return format!("{} · ? keys · {quit}", crate::lang::t("Marked: C copy · x mark · v mark to here · Esc unmark"));
         }
         if self.queue.is_some() {
-            return format!("{} · W save as a playlist · Esc back · ? keys · {quit}", self.api.t("Alt+↑↓ move · d remove · t next · u undo"));
+            return format!("{} · W save as a playlist · Esc back · ? keys · {quit}", crate::lang::t("Alt+↑↓ move · d remove · t next · u undo"));
         }
         if self.is_mix_page() {
-            let on = if self.infinite_on() { "infinite play off" } else { "infinite play on" };
+            let on = crate::lang::translate(if self.infinite_on() { "infinite play off" } else { "infinite play on" });
             return format!("↑↓ move · Enter play from here · X another list · E {on} · W save as a playlist · Esc back · ? keys · {quit}");
         }
         if self.finding {
-            return self.api.tf("Type words to narrow the list · Enter keeps them · Esc shows all · {}", "Type words to narrow the list · Enter keeps them · Esc shows all · {}", 1, &[&quit]);
+            return crate::lang::tf("Type words to narrow the list · Enter keeps them · Esc shows all · {}", "Type words to narrow the list · Enter keeps them · Esc shows all · {}", 1, &[&quit]);
         }
         let search = Some(self.api.shortcut_shown("nav.search")).filter(|s| !s.is_empty()).unwrap_or_else(|| "/".into());
-        let enter = if self.config.enter_plays { self.api.t("Enter play · → open") } else { self.api.t("Enter open") };
+        let enter = if self.config.enter_plays { crate::lang::t("Enter play · → open") } else { crate::lang::t("Enter open") };
         let play = format!("y {}", self.api.t("Play").to_lowercase());
         match self.tabs.current().screen {
             Screen::PlaylistManager if self.smart_here() => format!("↑↓ move · {enter} · {play} · A queue it · W keep · D delete · O order · Esc back · ? keys · {quit}"),
             Screen::PlaylistManager => format!("↑↓ move · {enter} · {play} · O order · F find · c new · D delete · Esc back · ? keys · {quit}"),
             Screen::SmartPlaylist => format!("↑↓ move · Enter play from here · A queue it · W keep as a playlist · D delete · Esc back · ? keys · {quit}"),
             // The keys of an edit come first and the way back still shows in 80 columns.
-            Screen::Playlist if marked => format!("{} · ? keys · P add to a playlist · {quit}", self.api.t("Marked: Alt+↑↓ move · H move here · d remove · C copy · Esc unmark")),
-            Screen::Playlist => format!("Enter play · {} · O order · Esc back · ? keys · P add to a playlist · D delete · {quit}", self.api.t("Alt+↑↓ move · d remove · e rename · u undo")),
+            Screen::Playlist if marked => format!("{} · ? keys · P add to a playlist · {quit}", crate::lang::t("Marked: Alt+↑↓ move · H move here · d remove · C copy · Esc unmark")),
+            Screen::Playlist => format!("Enter play · {} · O order · Esc back · ? keys · P add to a playlist · D delete · {quit}", crate::lang::t("Alt+↑↓ move · d remove · e rename · u undo")),
             Screen::Album => format!("↑↓ move · Enter play · Esc back · {search} search · {}? keys · {quit}", self.rating_hint()),
             Screen::Search if self.on_playlist_row() => format!("↑↓ move · Enter play · → open · {play} · Tab next group · Esc back · {search} search · ? keys · {quit}"),
             Screen::Search => format!("↑↓ move · Enter open · {play} · Tab next group · Esc back · {search} search · ? keys · {quit}"),
@@ -220,6 +221,7 @@ impl App {
             lines.extend([
                 (":q, :wq, :x, ZZ".into(), chilpa_i18n::t("Close this window; music keeps playing")),
                 (":q (when nothing plays)".into(), chilpa_i18n::t("End everything when no other window is open")),
+                (":q (server being read)".into(), crate::lang::t("The player reads it to the end, then ends")),
                 (":qa, Ctrl+Q, Ctrl+C twice".into(), chilpa_i18n::t("End everything: music, player and all windows")),
                 (":detach, :headless".into(), chilpa_i18n::t("Leave the player waiting (even when paused)")),
             ]);
@@ -277,7 +279,19 @@ impl App {
         self.source_help(&mut lines);
         self.search_help(&mut lines);
         self.rating_help(&mut lines);
-        self.sheet = Some(Sheet { title: "Keyboard Shortcuts".into(), lines, top: 0, mark: None });
+        if crate::lang::is_korean() {
+            let no_key = "  (this terminal cannot send the key)";
+            for (key, desc) in &mut lines {
+                if key.is_empty() {
+                    *desc = crate::lang::translate(desc);
+                } else if let Some(base) = desc.strip_suffix(no_key) {
+                    *desc = format!("{}{}", crate::lang::translate_parts(base), crate::lang::translate(no_key));
+                } else {
+                    *desc = crate::lang::translate_parts(desc);
+                }
+            }
+        }
+        self.sheet = Some(Sheet { title: crate::lang::translate("Keyboard Shortcuts"), lines, top: 0, mark: None });
     }
 }
 

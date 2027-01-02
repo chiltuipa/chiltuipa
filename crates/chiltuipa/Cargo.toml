@@ -53,6 +53,8 @@ chilpa-chiltuipa-tui-plugins = { path = "../chilpa-chiltuipa-tui-plugins", versi
 chilpa-chiltuipa-home = { path = "../chilpa-chiltuipa-home", version = "0.1.0" }
 # What a launch or :open asks for, checked before anything is read.
 chilpa-chiltuipa-open = { path = "../chilpa-chiltuipa-open", version = "0.1.0" }
+# Shared translation hook for extra catalogs outside Chilpa.
+chilpa-chiltuipa-lang = { path = "../chilpa-chiltuipa-lang", version = "0.1.0" }
 # The page about a track and an album: its rows.
 chilpa-chiltuipa-info = { path = "../chilpa-chiltuipa-info", version = "0.1.0" }
 # The music servers page: its data and its drawing.

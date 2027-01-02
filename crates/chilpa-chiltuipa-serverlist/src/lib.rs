@@ -208,18 +208,19 @@ pub fn rows(servers: &[ServerRow]) -> Vec<Row> {
         .map(|s| {
             let mut marks = Vec::new();
             if !s.enabled {
-                marks.push(chilpa_i18n::t("off"));
+                marks.push(chilpa_chiltuipa_lang::t("off"));
             } else if s.syncing {
-                marks.push(chilpa_i18n::t("syncing"));
+                marks.push(chilpa_chiltuipa_lang::t("syncing"));
             } else if !s.reachable {
-                marks.push(chilpa_i18n::t("does not answer"));
+                marks.push(chilpa_chiltuipa_lang::t("does not answer"));
             }
             if s.unencrypted {
-                marks.push(chilpa_i18n::t("plain http"));
+                marks.push(chilpa_chiltuipa_lang::t("plain http"));
             }
             let (product, address) = (clean(&s.product), redact(&clean(&s.address)));
             let what = if product.is_empty() { address } else { format!("{product} · {address}") };
-            Row { id: s.id, enabled: s.enabled, name: clean(&s.name), text: format!("{what} · {}", redact_text(&clean(&s.state))), marks: marks.join(", ") }
+            let state = chilpa_chiltuipa_lang::translate_parts(&redact_text(&clean(&s.state)));
+            Row { id: s.id, enabled: s.enabled, name: clean(&s.name), text: format!("{what} · {state}"), marks: marks.join(", ") }
         })
         .collect()
 }
@@ -272,19 +273,19 @@ impl Model {
     /// row, which speaks for itself. An error of the step comes first.
     pub fn prompt(&self) -> String {
         let ask = match (self.mode(), self.step.name.as_str()) {
-            (Mode::List, _) if self.rows.is_empty() => chilpa_i18n::t("No servers yet. Press a to add one."),
+            (Mode::List, _) if self.rows.is_empty() => chilpa_chiltuipa_lang::t("No servers yet. Press a to add one."),
             (Mode::List, _) => String::new(),
             (Mode::Kind, _) => self.keys(),
             (Mode::Remove(_, text), _) => text.clone(),
-            (Mode::Setup, _) if self.step.busy => chilpa_i18n::t("Working…"),
-            (Mode::Setup, "address") => chilpa_i18n::t("Address of the server:"),
+            (Mode::Setup, _) if self.step.busy => chilpa_chiltuipa_lang::t("Working…"),
+            (Mode::Setup, "address") => chilpa_chiltuipa_lang::t("Address of the server:"),
             (Mode::Setup, "signin") => match self.focus {
-                0 => chilpa_i18n::t("User:"),
-                1 => chilpa_i18n::t("Password:"),
-                _ => format!("{} {}", chilpa_i18n::t("The password is an API key (Space turns it on):"), if self.as_key { chilpa_i18n::t("yes") } else { chilpa_i18n::t("no") }),
+                0 => chilpa_chiltuipa_lang::t("User:"),
+                1 => chilpa_chiltuipa_lang::t("Password:"),
+                _ => format!("{} {}", chilpa_chiltuipa_lang::t("The password is an API key (Space turns it on):"), if self.as_key { chilpa_chiltuipa_lang::t("yes") } else { chilpa_chiltuipa_lang::t("no") }),
             },
-            (Mode::Setup, "password") => format!("{} {}", chilpa_i18n::t("This server reads only the password itself. Send it, on this network only?"), self.keys()),
-            (Mode::Setup, "code") => format!("{} {}. {} {}", chilpa_i18n::t("Code:"), self.step.code, chilpa_i18n::t("Enter it at:"), self.step.link),
+            (Mode::Setup, "password") => format!("{} {}", chilpa_chiltuipa_lang::t("This server reads only the password itself. Send it, on this network only?"), self.keys()),
+            (Mode::Setup, "code") => format!("{} {}. {} {}", chilpa_chiltuipa_lang::t("Code:"), self.step.code, chilpa_chiltuipa_lang::t("Enter it at:"), self.step.link),
             _ => String::new(),
         };
         match (self.mode(), self.step.error.as_str()) {
@@ -328,7 +329,7 @@ impl Model {
         if let Mode::Remove(asked, _) = self.mode() {
             if !self.rows.iter().any(|r| r.id == *asked) {
                 self.mode = Some(Mode::List);
-                self.notice = chilpa_i18n::t("The server is gone from the list.");
+                self.notice = chilpa_chiltuipa_lang::t("The server is gone from the list.");
             }
         }
         true
@@ -342,7 +343,7 @@ impl Model {
         }
         let step = Step {
             name: setup.step.clone(),
-            error: redact_text(&clean(&setup.error)),
+            error: chilpa_chiltuipa_lang::translate(&redact_text(&clean(&setup.error))),
             busy: setup.busy,
             product: clean(&setup.product),
             code: clean(&setup.code),
@@ -366,7 +367,7 @@ impl Model {
         match step.name.as_str() {
             "idle" => self.mode = Some(Mode::List),
             "done" => {
-                self.notice = chilpa_i18n::t_args("Added \"{}\".", &[&step.product]);
+                self.notice = chilpa_chiltuipa_lang::t_args("Added \"{}\".", &[&step.product]);
                 self.mode = Some(Mode::List);
             }
             _ => {}
@@ -380,17 +381,17 @@ impl Model {
     pub fn confirm_removal(&mut self, id: i64, json: &str) {
         let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
         if ["tracks", "albums", "playlists", "plays", "touched"].iter().any(|k| v.get(k).and_then(serde_json::Value::as_i64).is_none()) {
-            self.notice = chilpa_i18n::t_args("What leaves the library with \"{}\" could not be read, so nothing was removed. Try again.", &[&self.name_of(id)]);
+            self.notice = chilpa_chiltuipa_lang::t_args("What leaves the library with \"{}\" could not be read, so nothing was removed. Try again.", &[&self.name_of(id)]);
             return;
         }
         let n = |k: &str| v.get(k).and_then(serde_json::Value::as_i64).unwrap_or(0).to_string();
-        let mut text = chilpa_i18n::t_args("Remove \"{}\"? These leave the library: tracks {}, albums {}, playlists {}, plays {}.", &[&self.name_of(id), &n("tracks"), &n("albums"), &n("playlists"), &n("plays")]);
+        let mut text = chilpa_chiltuipa_lang::t_args("Remove \"{}\"? These leave the library: tracks {}, albums {}, playlists {}, plays {}.", &[&self.name_of(id), &n("tracks"), &n("albums"), &n("playlists"), &n("plays")]);
         if v.get("touched").and_then(serde_json::Value::as_i64).unwrap_or(0) > 0 {
             text.push(' ');
-            text.push_str(&chilpa_i18n::t("Playlists of yours that hold its songs lose them."));
+            text.push_str(&chilpa_chiltuipa_lang::t("Playlists of yours that hold its songs lose them."));
         }
         text.push(' ');
-        text.push_str(&chilpa_i18n::t("y removes, any other key keeps it."));
+        text.push_str(&chilpa_chiltuipa_lang::t("y removes, any other key keeps it."));
         self.mode = Some(Mode::Remove(id, text));
     }
 
@@ -429,7 +430,7 @@ impl Model {
                 if input == Input::Char('y') {
                     Request::Remove(id)
                 } else {
-                    self.notice = chilpa_i18n::t_args("Kept \"{}\".", &[&self.name_of(id)]);
+                    self.notice = chilpa_chiltuipa_lang::t_args("Kept \"{}\".", &[&self.name_of(id)]);
                     Request::Nothing
                 }
             }
@@ -453,7 +454,7 @@ impl Model {
             Input::Char('a') => self.mode = Some(Mode::Kind),
             Input::Char('s') => match id {
                 Some((_, false)) => {
-                    self.notice = chilpa_i18n::t_args("\"{}\" is off. Turn it on with d to sync it.", &[&self.current().map(|r| r.name.clone()).unwrap_or_default()]);
+                    self.notice = chilpa_chiltuipa_lang::t_args("\"{}\" is off. Turn it on with d to sync it.", &[&self.current().map(|r| r.name.clone()).unwrap_or_default()]);
                     return Request::Nothing;
                 }
                 Some((id, true)) => return Request::Sync(id),
@@ -543,7 +544,7 @@ impl Model {
                 Input::Enter => {
                     let ids: Vec<String> = self.step.choices.iter().zip(&self.picked).filter(|(_, p)| **p).map(|(c, _)| c.0.clone()).collect();
                     if ids.is_empty() {
-                        self.notice = chilpa_i18n::t("Choose at least one library.");
+                        self.notice = chilpa_chiltuipa_lang::t("Choose at least one library.");
                     } else {
                         return Request::Libraries(ids);
                     }
@@ -558,14 +559,14 @@ impl Model {
     /// The words of the page under its title: what the keys do now.
     pub fn keys(&self) -> String {
         match (self.mode(), self.step.name.as_str()) {
-            (Mode::List, _) => chilpa_i18n::t("↑↓ move · a add · s sync · d turn off or on · x remove · Esc close"),
-            (Mode::Kind, _) => chilpa_i18n::t("1 Navidrome or another OpenSubsonic server · 2 Jellyfin · 3 Plex · Esc back"),
-            (Mode::Remove(..), _) => chilpa_i18n::t("y removes · any other key keeps it"),
-            (Mode::Setup, "libraries") => chilpa_i18n::t("↑↓ move · Space choose · Enter add the server · Esc cancel"),
-            (Mode::Setup, "servers") => chilpa_i18n::t("↑↓ move · Enter choose · Esc cancel"),
-            (Mode::Setup, "password") => chilpa_i18n::t("y sends the password · n cancels"),
-            (Mode::Setup, "code") => chilpa_i18n::t("Waiting for the code to be entered · Esc cancel"),
-            (Mode::Setup, _) => chilpa_i18n::t("Enter go on · Tab next field · Esc cancel"),
+            (Mode::List, _) => chilpa_chiltuipa_lang::t("↑↓ move · a add · s sync · d turn off or on · x remove · Esc close"),
+            (Mode::Kind, _) => chilpa_chiltuipa_lang::t("1 Navidrome or another OpenSubsonic server · 2 Jellyfin · 3 Plex · Esc back"),
+            (Mode::Remove(..), _) => chilpa_chiltuipa_lang::t("y removes · any other key keeps it"),
+            (Mode::Setup, "libraries") => chilpa_chiltuipa_lang::t("↑↓ move · Space choose · Enter add the server · Esc cancel"),
+            (Mode::Setup, "servers") => chilpa_chiltuipa_lang::t("↑↓ move · Enter choose · Esc cancel"),
+            (Mode::Setup, "password") => chilpa_chiltuipa_lang::t("y sends the password · n cancels"),
+            (Mode::Setup, "code") => chilpa_chiltuipa_lang::t("Waiting for the code to be entered · Esc cancel"),
+            (Mode::Setup, _) => chilpa_chiltuipa_lang::t("Enter go on · Tab next field · Esc cancel"),
         }
     }
 }

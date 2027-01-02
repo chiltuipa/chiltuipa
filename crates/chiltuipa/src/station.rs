@@ -421,6 +421,7 @@ impl RadioState {
             name: target.device.name.clone(),
             protocol: target.device.kind.title(),
             state: if self.resolving || self.cast_parked.is_some() { chilpa_i18n::t("Connecting…") } else { chilpa_i18n::t("Paused") },
+            connecting: self.resolving || self.cast_parked.is_some(),
             ..Default::default()
         })
     }

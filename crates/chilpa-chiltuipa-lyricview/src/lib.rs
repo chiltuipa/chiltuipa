@@ -65,8 +65,8 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::NotAnObject => f.write_str(&chilpa_i18n::t("The lyrics answer could not be read")),
-            Error::TooLarge => f.write_str(&chilpa_i18n::t("The lyrics answer is too large")),
+            Error::NotAnObject => f.write_str(&chilpa_chiltuipa_lang::t("The lyrics answer could not be read")),
+            Error::TooLarge => f.write_str(&chilpa_chiltuipa_lang::t("The lyrics answer is too large")),
         }
     }
 }
@@ -148,22 +148,22 @@ pub fn rows(page: &Page, current: i32) -> Rows {
         }
     };
     match page.status {
-        Status::Idle => out.rows.push((chilpa_i18n::t("Lyrics"), chilpa_i18n::t("Nothing is playing"))),
-        Status::Searching => out.rows.push((chilpa_i18n::t("Lyrics"), chilpa_i18n::t("Searching"))),
-        Status::Failed => out.rows.push((chilpa_i18n::t("Lyrics"), chilpa_i18n::t("The search failed"))),
-        Status::None => out.rows.push((chilpa_i18n::t("Lyrics"), chilpa_i18n::t("No lyrics"))),
+        Status::Idle => out.rows.push((chilpa_chiltuipa_lang::t("Lyrics"), chilpa_chiltuipa_lang::t("Nothing is playing"))),
+        Status::Searching => out.rows.push((chilpa_chiltuipa_lang::t("Lyrics"), chilpa_chiltuipa_lang::t("Searching"))),
+        Status::Failed => out.rows.push((chilpa_chiltuipa_lang::t("Lyrics"), chilpa_chiltuipa_lang::t("The search failed"))),
+        Status::None => out.rows.push((chilpa_chiltuipa_lang::t("Lyrics"), chilpa_chiltuipa_lang::t("No lyrics"))),
         Status::Found => {
-            note(&mut out, chilpa_i18n::t("Source"), &page.source);
-            let kind = if page.synced { chilpa_i18n::t("Follows the music") } else { chilpa_i18n::t("Does not follow the music") };
-            out.rows.push((chilpa_i18n::t("Timing"), kind));
+            note(&mut out, chilpa_chiltuipa_lang::t("Source"), &page.source);
+            let kind = if page.synced { chilpa_chiltuipa_lang::t("Follows the music") } else { chilpa_chiltuipa_lang::t("Does not follow the music") };
+            out.rows.push((chilpa_chiltuipa_lang::t("Timing"), kind));
         }
     }
-    note(&mut out, chilpa_i18n::t("Notice"), &page.notice);
+    note(&mut out, chilpa_chiltuipa_lang::t("Notice"), &page.notice);
     if page.status != Status::Found {
         return out;
     }
     if page.lines.is_empty() {
-        out.rows.push((chilpa_i18n::t("Lyrics"), chilpa_i18n::t("These lyrics have no words")));
+        out.rows.push((chilpa_chiltuipa_lang::t("Lyrics"), chilpa_chiltuipa_lang::t("These lyrics have no words")));
         return out;
     }
     let head = out.rows.len();

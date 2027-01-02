@@ -381,8 +381,8 @@ pub fn folder_label(raw: &str) -> Option<String> {
 /// One-line summary of what startup is waiting for.
 pub fn waiting_message(waiting: &Waiting) -> String {
     match waiting {
-        Waiting::Starting => chilpa_i18n::t("chiltuipa is still starting..."),
-        Waiting::Folder(name) => chilpa_i18n::t_args("Waiting for {} to answer...", &[name]),
+        Waiting::Starting => crate::lang::t("chiltuipa is still starting..."),
+        Waiting::Folder(name) => crate::lang::t_args("Waiting for {} to answer...", &[name]),
         Waiting::Library(user) => user.words(),
     }
 }
@@ -392,10 +392,10 @@ pub fn waiting_lines(waiting: &Waiting, command: &str) -> Vec<String> {
     let mut lines = vec!["chiltuipa".into(), String::new(), waiting_message(waiting)];
     match waiting {
         Waiting::Starting => {}
-        Waiting::Folder(_) => lines.push(chilpa_i18n::t("The music folder is not answering yet.")),
-        Waiting::Library(_) => lines.push(chilpa_i18n::t("The window opens as soon as the library is free.")),
+        Waiting::Folder(_) => lines.push(crate::lang::t("The music folder is not answering yet.")),
+        Waiting::Library(_) => lines.push(crate::lang::t("The window opens as soon as the library is free.")),
     }
-    lines.push(chilpa_i18n::t("Press Ctrl+Q or type :q and Enter to quit."));
+    lines.push(crate::lang::t("Press Ctrl+Q or type :q and Enter to quit."));
     if !command.is_empty() {
         lines.push(String::new());
         lines.push(command.to_string());

@@ -60,6 +60,7 @@ jobs:
           "$RUNNER_TEMP/tools/bin/cargo-about" generate --locked --manifest-path crates/chiltuipa/Cargo.toml \
             -c packaging/licenses/about.toml packaging/licenses/about.hbs -o out/licenses/THIRD-PARTY-LICENSES.txt
           test -s out/licenses/THIRD-PARTY-LICENSES.txt
+          grep -q "Mozilla Public License Version 2.0" out/licenses/THIRD-PARTY-LICENSES.txt
           cp target/release/chiltuipa LICENSE out/ && cp packaging/test-build/START-macos.txt out/START.txt
           cp LICENSE out/licenses/LICENSE
           printf '%s\n' "$PKG_VERSION" > out/VERSION

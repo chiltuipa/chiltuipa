@@ -157,9 +157,9 @@ impl App {
                 let rows = self.chosen_rows();
                 let went = self.start_all(&rows);
                 self.notice = if went.songs == 0 {
-                    went.and(self.api.tf("{} has nothing to play", "{} has nothing to play", 1, &[&artist.name]))
+                    went.and(crate::lang::tf("{} has nothing to play", "{} has nothing to play", 1, &[&artist.name]))
                 } else {
-                    went.and(self.api.tf("Playing {}", "Playing {}", 1, &[&artist.name]))
+                    went.and(crate::lang::tf("Playing {}", "Playing {}", 1, &[&artist.name]))
                 };
             }
             (_, "swarm") => self.mix_highlighted_key(),

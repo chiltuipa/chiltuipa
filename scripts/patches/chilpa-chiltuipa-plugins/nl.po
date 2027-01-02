@@ -1,0 +1,398 @@
+msgid ""
+msgstr ""
+"Language: nl\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "(+{} more not shown)"
+msgstr "(+{} meer niet getoond)"
+
+msgid "Add plugin repository URL (http:// or https://):"
+msgstr "URL van plug-inrepository toevoegen (http:// of https://):"
+
+msgid "Adding plugin repository…"
+msgstr "Plug-inrepository toevoegen…"
+
+msgid "Allow network access for \"{}\" ({})?"
+msgstr "Netwerktoegang voor “{}” ({}) toestaan?"
+
+msgid "Allow this and turn it on? y yes, n no"
+msgstr "Toestaan en aanzetten? y ja, n nee"
+
+msgid "Applying plugin updates…"
+msgstr "Plug-inupdates toepassen…"
+
+msgid "Automatic updates are on, here too"
+msgstr "Automatische updates staan aan, ook hier"
+
+msgid "Built-in catalogs cannot be removed."
+msgstr "Ingebouwde catalogi kunnen niet worden verwijderd."
+
+msgid "Cancelled."
+msgstr "Geannuleerd."
+
+msgid "Catalog"
+msgstr "Catalogus"
+
+msgid "Checking ZIP package…"
+msgstr "ZIP-pakket controleren…"
+
+msgid "Checking for plugin updates…"
+msgstr "Op plug-inupdates controleren…"
+
+msgid "Checking what the plugin may do."
+msgstr "Controleren wat de plug-in mag doen."
+
+msgid "Confirm \"{}\" for {}?"
+msgstr "“{}” voor {} bevestigen?"
+
+msgid "Confirm again: \"{}\" for {} cannot be undone."
+msgstr "Bevestig opnieuw: “{}” voor {} kan niet ongedaan worden gemaakt."
+
+msgid "Confirm again: remove plugin repository {}? This cannot be undone."
+msgstr "Bevestig opnieuw: plug-inrepository {} verwijderen? Dit kan niet ongedaan worden gemaakt."
+
+msgid "Confirm again: this cannot be undone."
+msgstr "Bevestig opnieuw: dit kan niet ongedaan worden gemaakt."
+
+msgid "Copied: {}"
+msgstr "Gekopieerd: {}"
+
+msgid "Could not resolve that path."
+msgstr "Dat pad kon niet worden gevonden."
+
+msgid "Delete clears the stored value"
+msgstr "Delete wist de opgeslagen waarde"
+
+msgid "Domains: {}"
+msgstr "Domeinen: {}"
+
+msgid "Down"
+msgstr "Omlaag"
+
+msgid "Download folder"
+msgstr "Downloadmap"
+
+msgid "Download folder for this plugin:"
+msgstr "Downloadmap voor deze plug-in:"
+
+msgid "Enter a path to a local plugin ZIP file."
+msgstr "Voer het pad naar een lokaal ZIP-bestand van een plug-in in."
+
+msgid "Esc cancel"
+msgstr "Esc annuleren"
+
+msgid "Fill missing composers from MusicBrainz (sends ISRCs)"
+msgstr "Ontbrekende componisten uit MusicBrainz aanvullen (verstuurt ISRC's)"
+
+msgid "Fill missing genres from MusicBrainz (sends barcodes)"
+msgstr "Ontbrekende genres uit MusicBrainz aanvullen (verstuurt barcodes)"
+
+msgid "Inspecting {}…"
+msgstr "{} controleren…"
+
+msgid "Install compatible plugin \"{}\" ({})?"
+msgstr "Compatibele plug-in “{}” ({}) installeren?"
+
+msgid "Install third-party plugin \"{}\"{}?"
+msgstr "Plug-in van derden \"{}\"{} installeren?"
+
+msgid "Installing {}…"
+msgstr "{} installeren…"
+
+msgid "It asks to be allowed to:"
+msgstr "Het vraagt toestemming om:"
+
+msgid "It is published by an independent author, not chiltuipa."
+msgstr "Deze is uitgegeven door een onafhankelijke auteur, niet door chiltuipa."
+
+msgid "More below: Down scrolls. y and n wait until you have read it all."
+msgstr "Meer hieronder: Omlaag scrolt. y en n wachten tot je alles hebt gelezen."
+
+msgid "More permissions are listed than can be shown. The plugin stays off."
+msgstr "Er staan meer rechten in de lijst dan er kunnen worden getoond. De plug-in blijft uit."
+
+msgid "More permissions are listed than can be shown. The plugin was not installed."
+msgstr "Er staan meer rechten in de lijst dan er kunnen worden getoond. De plug-in is niet geïnstalleerd."
+
+msgid "Move down in Streaming"
+msgstr "Omlaag in Streaming"
+
+msgid "Move up in Streaming"
+msgstr "Omhoog in Streaming"
+
+msgid "No answer."
+msgstr "Geen antwoord."
+
+msgid "No answer. The plugin stays off."
+msgstr "Geen antwoord. De plug-in blijft uit."
+
+msgid "No plugin is installed."
+msgstr "Er is geen plug-in geïnstalleerd."
+
+msgid "No plugins in catalog."
+msgstr "Geen plug-ins in de catalogus."
+
+msgid "No sign-in web engine (chilpa-web-sign-in): browser sign-in opens your browser or shows an address to copy."
+msgstr "Geen web-engine voor aanmelden (chilpa-web-sign-in): aanmelden via de browser opent je browser of toont een adres om te kopiëren."
+
+msgid "Open Updates (Tab) to review and install updates."
+msgstr "Open Updates (Tab) om updates te bekijken en te installeren."
+
+msgid "Open sign-in page"
+msgstr "Aanmeldpagina openen"
+
+msgid "Open the selected plugin's settings"
+msgstr "Instellingen van de geselecteerde plug-in openen"
+
+msgid "Path to plugin ZIP file:"
+msgstr "Pad naar ZIP-bestand van plug-in:"
+
+msgid "Plugin Repositories"
+msgstr "Plug-inrepositories"
+
+msgid "Read all of what it asks first: Down scrolls."
+msgstr "Lees eerst alles wat het vraagt: Omlaag scrolt."
+
+msgid "Read the question first."
+msgstr "Lees eerst de vraag."
+
+msgid "Read the warning first."
+msgstr "Lees eerst de waarschuwing."
+
+msgid "Reading the catalog…"
+msgstr "Catalogus lezen…"
+
+msgid "Refreshing repository…"
+msgstr "Repository vernieuwen…"
+
+msgid "Remove \"{}\" ({})? Remove this plugin, its account, settings and cached library from Chilpa?"
+msgstr "“{}” ({}) verwijderen? Deze plug-in met account, instellingen en bibliotheek in de cache uit Chilpa verwijderen?"
+
+msgid "Remove plugin repository {}? chiltuipa will stop checking it for plugins and updates."
+msgstr "Plug-inrepository {} verwijderen? chiltuipa controleert deze niet meer op plug-ins en updates."
+
+msgid "Removing repository…"
+msgstr "Repository verwijderen…"
+
+msgid "Repository URL"
+msgstr "Repository-URL"
+
+msgid "Runs on this system."
+msgstr "Draait op dit systeem."
+
+msgid "SSH session: copy the address above to open it in your browser."
+msgstr "SSH-sessie: kopieer het adres hierboven om het in je browser te openen."
+
+msgid "Sending…"
+msgstr "Versturen…"
+
+msgid "Sign-in finished."
+msgstr "Aanmelden voltooid."
+
+msgid "Some controls in this plugin cannot be shown in the terminal."
+msgstr "Sommige bedieningselementen van deze plug-in kunnen niet in de terminal worden getoond."
+
+msgid "State: off"
+msgstr "Status: uit"
+
+msgid "State: on"
+msgstr "Status: aan"
+
+msgid "The plugin stays off."
+msgstr "De plug-in blijft uit."
+
+msgid "The plugin stays."
+msgstr "De plug-in blijft."
+
+msgid "The plugin was not installed."
+msgstr "De plug-in is niet geïnstalleerd."
+
+msgid "The plugin was removed."
+msgstr "De plug-in is verwijderd."
+
+msgid "The plugin you were on is gone."
+msgstr "De plug-in waarop je stond is weg."
+
+msgid "The window is too small to ask. Make it larger."
+msgstr "Het venster is te klein om te vragen. Maak het groter."
+
+msgid "Third-party plugin by an independent author."
+msgstr "Plug-in van een onafhankelijke derde."
+
+msgid "Third-party plugin by {}."
+msgstr "Plug-in van derden door {}."
+
+msgid "Third-party plugin, not part of chiltuipa."
+msgstr "Plug-in van derden, geen onderdeel van chiltuipa."
+
+msgid "This plugin has no settings."
+msgstr "Deze plug-in heeft geen instellingen."
+
+msgid "Turn on \"{}\" ({})? It asks to be allowed to:"
+msgstr "“{}” ({}) aanzetten? Het vraagt toestemming om:"
+
+msgid "Turn the plugin on first to open its settings."
+msgstr "Zet de plug-in eerst aan om de instellingen te openen."
+
+msgid "Up"
+msgstr "Omhoog"
+
+msgid "Up or Down"
+msgstr "Omhoog of Omlaag"
+
+msgid "Update \"{}\" ({}) to {}? It asks to be allowed to:"
+msgstr "“{}” ({}) bijwerken naar {}? Het vraagt toestemming om:"
+
+msgid "Updating {}…"
+msgstr "{} bijwerken…"
+
+msgid "Waiting to grant network access."
+msgstr "Wachten op netwerktoegang."
+
+msgid "Waiting to install the plugin."
+msgstr "Wachten op installatie van de plug-in."
+
+msgid "Waiting to remove the plugin."
+msgstr "Wachten op verwijderen van de plug-in."
+
+msgid "Waiting to turn the plugin off."
+msgstr "Wachten op uitschakelen van de plug-in."
+
+msgid "Waiting to turn the plugin on."
+msgstr "Wachten op inschakelen van de plug-in."
+
+msgid "Waiting to update the plugin."
+msgstr "Wachten op bijwerken van de plug-in."
+
+msgid "Warning: compatibility is not guaranteed for plugins from external repositories; chiltuipa is not responsible for their behavior."
+msgstr "Waarschuwing: compatibiliteit is niet gegarandeerd voor plug-ins uit externe repository's; chiltuipa is niet verantwoordelijk voor hun gedrag."
+
+msgid "Warning: installing from a local ZIP file bypasses the official catalog. Only install packages you trust."
+msgstr "Waarschuwing: installeren uit een lokaal ZIP-bestand gaat buiten de officiële catalogus om. Installeer alleen pakketten die je vertrouwt."
+
+msgid "ZIP file"
+msgstr "ZIP-bestand"
+
+msgid "added"
+msgstr "toegevoegd"
+
+msgid "built-in"
+msgstr "ingebouwd"
+
+msgid "chiltuipa can run some plugins made for other platforms. Compatibility is not guaranteed; chiltuipa is not responsible for these plugins' behavior."
+msgstr "chiltuipa kan sommige plug-ins voor andere platforms uitvoeren. Compatibiliteit is niet gegarandeerd; chiltuipa is niet verantwoordelijk voor het gedrag van deze plug-ins."
+
+msgid "clear"
+msgstr "wissen"
+
+msgid "compatible"
+msgstr "compatibel"
+
+msgid "copy"
+msgstr "kopiëren"
+
+msgid "nothing"
+msgstr "niets"
+
+msgid "off"
+msgstr "uit"
+
+msgid "on"
+msgstr "aan"
+
+msgid "package: bubblewrap"
+msgstr "pakket: bubblewrap"
+
+msgid "runs here"
+msgstr "draait hier"
+
+msgid "third-party"
+msgstr "van derden"
+
+msgid "type URL · Enter add · Esc cancel"
+msgstr "typ URL · Enter toevoegen · Esc annuleren"
+
+msgid "type path · Enter install · Esc cancel"
+msgstr "typ pad · Enter installeren · Esc annuleren"
+
+msgid "type to search · Enter keep · Esc clear"
+msgstr "typ om te zoeken · Enter behouden · Esc wissen"
+
+msgid "type · Enter save · Esc cancel"
+msgstr "typ · Enter opslaan · Esc annuleren"
+
+msgid "update"
+msgstr "bijwerken"
+
+msgid "y yes · n or Esc no"
+msgstr "y ja · n of Esc nee"
+
+msgid "y yes, n no"
+msgstr "y ja, n nee"
+
+msgid "y yes, n no. Down reads on."
+msgstr "y ja, n nee. Omlaag leest verder."
+
+msgid "{} available"
+msgstr "{} beschikbaar"
+
+msgid "{} installed, {} on"
+msgstr "{} geïnstalleerd, {} aan"
+
+msgid "{} is installed."
+msgstr "{} is geïnstalleerd."
+
+msgid "{} is off."
+msgstr "{} staat uit."
+
+msgid "{} is on."
+msgstr "{} staat aan."
+
+msgid "{} updated to {}."
+msgstr "{} bijgewerkt naar {}."
+
+msgid "{} updates"
+msgstr "{} updates"
+
+msgid "{}, secret, {} characters"
+msgstr "{}, geheim, {} tekens"
+
+msgid "↑↓ move · Tab Catalog/Updates · Enter turn on or off · s settings · u remove · z ZIP · R repos · Esc close"
+msgstr "↑↓ bewegen · Tab Catalogus/Updates · Enter aan/uit · s instellingen · u verwijderen · z ZIP · R repos · Esc sluiten"
+
+msgid "↑↓ move · Tab Installed/Catalog · Enter details · U install updates · c check · Space automatic · Esc close"
+msgstr "↑↓ bewegen · Tab Geïnstalleerd/Catalogus · Enter details · U updates installeren · c controleren · Space automatisch · Esc sluiten"
+
+msgid "↑↓ move · Tab Installed/Catalog · U install updates · c check · Space automatic · Esc close"
+msgstr "↑↓ bewegen · Tab Geïnstalleerd/Catalogus · U updates installeren · c controleren · Spatie automatisch · Esc sluiten"
+
+msgid "↑↓ move · Tab Installed/Updates · Enter details · i install · / search · z ZIP · R repos · Esc close"
+msgstr "↑↓ bewegen · Tab Geïnstalleerd/Updates · Enter details · i installeren · / zoeken · z ZIP · R bronnen · Esc sluiten"
+
+msgid "↑↓ move · Tab Installed/Updates · i install · / search · z ZIP · R repos · Esc close"
+msgstr "↑↓ bewegen · Tab Geïnstalleerd/Updates · i installeren · / zoeken · z ZIP · R repos · Esc sluiten"
+
+msgid "↑↓ move · Tab section · Enter activate · c copy or refresh · Esc back"
+msgstr "↑↓ bewegen · Tab sectie · Enter activeren · c kopiëren/vernieuwen · Esc terug"
+
+msgid "↑↓ move · Tab · Enter info · e · s · u · z · R · Esc close"
+msgstr "↑↓ bewegen · Tab · Enter info · e · s · u · z · R · Esc sluiten"
+
+msgid "↑↓ move · Tab · Enter on/off · s · u · z · R · Esc close"
+msgstr "↑↓ bewegen · Tab · Enter aan/uit · s · u · z · R · Esc sluiten"
+
+msgid "↑↓ move · a add · r refresh · u remove · Esc back"
+msgstr "↑↓ bewegen · a toevoegen · r vernieuwen · u verwijderen · Esc terug"
+
+msgid "↑↓ scroll · U install updates · c check · Space automatic · Esc back"
+msgstr "↑↓ scrollen · U updates installeren · c controleren · Space automatisch · Esc terug"
+
+msgid "↑↓ scroll · e turn on or off · s settings · u remove · Esc back"
+msgstr "↑↓ scrollen · e aan of uit · s instellingen · u verwijderen · Esc terug"
+
+msgid "↑↓ scroll · i install · / search · Esc back"
+msgstr "↑↓ scrollen · i installeren · / zoeken · Esc terug"
+
+msgid "↓ scroll · y yes · n or Esc no"
+msgstr "↓ scrollen · y ja · n of Esc nee"
