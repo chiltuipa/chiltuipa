@@ -3,11 +3,11 @@
 //! The figures are printed: `cargo test -p chilpa-chiltuipa-dj-judge --test kinds -- --nocapture`.
 mod common;
 
-use chilpa_chiltuipa_dj::{Change, Enter, Kind, Leave, MixSheet, Point, Song as SheetSong};
+use chilpa_chiltuipa_dj::{Change, Enter, Kind, Leave, MixSheet, Point, Repeat, Song as SheetSong};
 use chilpa_chiltuipa_dj_judge::{Check, Take};
 use chilpa_chiltuipa_dj_stream::{render_sheet_with_sources, AudioFormat, AudioSource, ReadState, RenderOptions, StreamSink};
 use chilpa_chiltuipa_tempo::meet;
-use common::{judge, take, Song, RATE};
+use common::{judge, take, Class, Map, Song, RATE};
 
 /// What is heard before and after a change.
 const AROUND: f64 = 8.0;
@@ -90,24 +90,26 @@ fn together(kind: Kind, old: &Song, new: &Song, first: usize, beats: usize) -> (
     (change, length + BACK + AROUND)
 }
 
-fn passes(name: &str, change: &Take, old: &Take, new: &Take) {
+fn passes(name: &str, change: &Take, old: &Take, new: &Take) { passes_in(&CHECKS, name, change, old, new); }
+
+fn passes_in(checks: &[Check], name: &str, change: &Take, old: &Take, new: &Take) {
     let verdict = judge(change, old, new, None).unwrap_or_else(|e| panic!("{name}: {e}"));
     println!("{name}\n{verdict}");
-    for check in CHECKS { assert!(verdict.line(check).unwrap().passed(), "{name}: {}\n{verdict}", check.name()); }
+    for &check in checks { assert!(verdict.line(check).unwrap().passed(), "{name}: {}\n{verdict}", check.name()); }
 }
 
-/// How far the drums of both songs are apart, in milliseconds, for each hit of the song that has fewer.
+/// How far the drums of both songs are apart, in milliseconds, for each hit of the song that has fewer. `playing` are the
+/// hits of the old one on the clock of the change, `length` is how long both play.
 ///
 /// The judge has to find the hits of two songs in one sound. Where the new one is still soft it can be 20 ms off, also
 /// for hits that fall together exactly. Here the same sheet is rendered with a silent old song and without gains, and
 /// each hit of the record is looked for in it, sample by sample: no crossing of the stretch touches one.
-fn apart(change: &Change, old: &Song, new: &Song, record: &Take) -> Vec<f64> {
-    let (begin, length) = (change.leave.begin, change.leave.end - change.leave.begin);
+fn apart(change: &Change, length: f64, playing: Vec<f64>, new: &Song, record: &Take) -> Vec<f64> {
     let mut alone = change.clone();
     alone.leave.gain.clear();
     alone.enter.gain.clear();
     alone.bass = None;
-    let silent = take(vec![0.0; (old.seconds * f64::from(RATE)) as usize]);
+    let silent = take(vec![0.0; ((change.leave.end + 1.0) * f64::from(RATE)) as usize]);
     let heard = render(alone, &silent, record, length + 1.0);
     let frame = |seconds: f64| (seconds * f64::from(RATE)).round() as usize;
     // The first 5 ms of a hit (a crossing may begin soon behind them), within 60 ms around its place on paper.
@@ -123,10 +125,9 @@ fn apart(change: &Change, old: &Song, new: &Song, record: &Take) -> Vec<f64> {
         assert!(off < 1e-6, "the hit at {about:.3} s is not whole: {off} off at best, {} frames beside its place", at as i64 - (from + reach) as i64);
         (at - 1) as f64 / f64::from(RATE) - AROUND
     };
-    let old: Vec<f64> = old.hits().into_iter().map(|h| h - begin).filter(|h| (0.0..=length).contains(h)).collect();
-    let hits = new.hits().into_iter().filter(|h| *h >= change.enter.from);
+    let hits = new.hits().into_iter().filter(|h| *h >= change.enter.from - 1e-6);
     let new: Vec<f64> = hits.take_while(|h| speeds.heard_at(h - change.enter.from) <= length).map(place).collect();
-    let (few, many) = if new.len() < old.len() { (new, old) } else { (old, new) };
+    let (few, many) = if new.len() < playing.len() { (new, playing) } else { (playing, new) };
     few.iter().map(|a| many.iter().map(|b| (a - b).abs()).fold(f64::MAX, f64::min) * 1000.0).collect()
 }
 
@@ -138,7 +139,9 @@ fn kind(name: &str, kind: Kind, beats: usize, pair: impl Fn(usize) -> (Song, Son
         let (change, seconds) = together(kind, &old, &new, first, beats);
         let (before, behind) = (old.record(), new.record());
         let name = format!("{name} {}", n + 1);
-        let apart = apart(&change, &old, &new, &behind);
+        let (begin, length) = (change.leave.begin, change.leave.end - change.leave.begin);
+        let playing = old.hits().into_iter().map(|h| h - begin).filter(|h| (0.0..=length).contains(h)).collect();
+        let apart = apart(&change, length, playing, &new, &behind);
         let most = apart.iter().copied().fold(0.0, f64::max);
         println!("{name}: {} hits, at most {most:.1} ms apart", apart.len());
         assert!(apart.len() >= beats / 2 && most <= 15.0, "{name}: {apart:?}");
@@ -191,5 +194,125 @@ fn speeding_up() {
         };
         let (old, new) = (old.record(), new.record());
         passes(&format!("speeding up {}", n + 1), &render(change, &old, &new, climb + AROUND), &old, &new);
+    }
+}
+
+/// The last `beats` beats of the old song before the change are a loop, until 16 beats have gone by. The new song is on
+/// its beat from the start.
+fn looped(old: &Song, new: &Song, first: usize, beats: usize) -> (Change, Vec<f64>, f64) {
+    let hits = old.hits();
+    let (begin, piece) = (hits[first], &hits[first - beats..first]);
+    let every = begin - piece[0];
+    let times = 16 / beats;
+    let playing: Vec<f64> = (0..times).flat_map(|n| piece.iter().map(move |h| h - piece[0] + n as f64 * every)).collect();
+    let length = times as f64 * every;
+    let beats_then: Vec<f64> = playing.iter().copied().chain([length]).map(|at| begin + at).collect();
+    let song: Vec<f64> = new.hits().into_iter().filter(|h| *h < 1.2 * length).collect();
+    let meeting = meet(&beats_then, &song).unwrap();
+    let p = |at: f64, value: f64| Point { at, value };
+    let speed = meeting.speeds.and_then(0.0, BACK, 1.0).unwrap().points().iter().map(|s| p(s.at, s.value)).collect();
+    let change = Change {
+        kind: Kind::LongBlend,
+        reason: "The end of the song is a loop under the next one.".into(),
+        leave: Leave { begin, end: begin, gain: vec![], music: vec![], speed: vec![] },
+        enter: Enter { after: 0.0, from: meeting.from, gain: vec![p(0.0, 0.4), p(length / 2.0, 0.75), p(length, 1.0)], music: vec![], speed },
+        bass: Some(length / 2.0),
+        // As loud at the end as the old song in the other blends, in even steps.
+        repeats: vec![Repeat {
+            from: piece[0], to: begin, at: 0.0, every, times: times as u32, fade: 0.4f64.powf(1.0 / times as f64), without_bass: false,
+        }],
+    };
+    (change, playing, length)
+}
+
+/// The judge follows a song from its beginning to its end, and a loop goes back. So it gets a record on which the loop
+/// is written out; clicks, holes and the level are judged by the record as it is too, as the joints are on that one.
+fn loop_passes(name: &str, change: Change, seconds: f64, old: &Take, new: &Take) {
+    let repeat = change.repeats[0];
+    let [from, to] = [repeat.from, repeat.to].map(|at| (at * f64::from(RATE)).round() as usize);
+    let (song, piece) = (&old.samples()[..to], &old.samples()[from..to]);
+    let written = Take::new(RATE, 1, [song, &piece.repeat(repeat.times as usize)].concat()).unwrap();
+    let heard = render(change, old, new, seconds);
+    passes(name, &heard, &written, new);
+    passes_in(&[Check::Hole, Check::Drop, Check::Loudness, Check::Clipping, Check::Click], name, &heard, old, new);
+}
+
+#[test]
+fn loops_of_one_to_eight_beats() {
+    for (n, beats) in [1, 2, 4, 8].into_iter().enumerate() {
+        if cfg!(coverage) && beats != 4 { continue; }
+        let (from, to) = [(118.0, 118.0), (104.0, 108.0), (126.0, 121.5), (112.0, 115.0)][n];
+        let (old, new) = (song(from, n + 80), song(to, n + 90));
+        let first = (20.0 / old.beat() / 4.0).round() as usize * 4;
+        let (change, playing, length) = looped(&old, &new, first, beats);
+        let (before, behind) = (old.record(), new.record());
+        let name = format!("loop of {beats}");
+        let apart = apart(&change, length, playing, &new, &behind);
+        let most = apart.iter().copied().fold(0.0, f64::max);
+        println!("{name}: {} hits, at most {most:.1} ms apart", apart.len());
+        assert!(apart.len() >= 15 && most <= 15.0, "{name}: {apart:?}");
+        loop_passes(&name, change, length + BACK + AROUND, &before, &behind);
+    }
+}
+
+/// The last beat of the old song comes again in the tempo of the next one, which drops in on its beat.
+#[test]
+fn an_echo_in_the_new_tempo() {
+    for n in PAIRS {
+        let (from, to) = [(118.0, 104.0), (98.0, 126.0), (120.0, 90.0)][n];
+        let (old, new) = (song(from, n + 100), song(to, n + 110));
+        let first = (20.0 / old.beat() / 4.0).round() as usize * 4;
+        let hits = old.hits();
+        let (begin, steps) = (hits[first], if n == 2 { 2 } else { 1 });
+        let every = new.beat() / f64::from(steps);
+        let repeat = Repeat {
+            from: hits[first - 1], to: begin, at: 0.0, every, times: 8 * steps, fade: 0.62f64.powf(1.0 / f64::from(steps)), without_bass: true,
+        };
+        let change = Change {
+            kind: Kind::EchoAndDrop,
+            reason: "The tempos are far apart.".into(),
+            leave: Leave { begin, end: begin, gain: vec![], music: vec![], speed: vec![] },
+            enter: Enter { after: 4.0 * new.beat(), from: 0.0, gain: vec![], music: vec![], speed: vec![] },
+            bass: None,
+            repeats: vec![repeat],
+        };
+        let (old, new) = (old.record(), new.record());
+        // An echo that fades before the next song drops in is a dip, and this one is 10 dB and more: whether it is too
+        // deep is for listeners.
+        let checks = CHECKS.into_iter().filter(|c| !matches!(c, Check::Drop | Check::Loudness)).collect::<Vec<_>>();
+        passes_in(&checks, &format!("echo {}", n + 1), &render(change, &old, &new, 4.0 * 60.0 / to + AROUND), &old, &new);
+    }
+}
+
+/// The record of a song from which a class is taken out while `silent` says so.
+fn without(song: &Song, silent: impl Fn(f64, Class) -> bool) -> Take {
+    let mut out = vec![0.0; (song.seconds * f64::from(RATE)) as usize];
+    song.play(&mut out, &Map::new(0.0, song.seconds, |_| 1.0), &|at, class| if silent(at, class) { 0.0 } else { 1.0 });
+    take(out)
+}
+
+/// The old song ends on two bars of drums and bass. They go on under the beginning of the next one, which has neither
+/// yet, and stop where its own begin. With the drums all alone the judge takes the silence between two hits of this
+/// made-up record, before the change, for a drop.
+#[test]
+fn the_drums_and_bass_of_one_song_under_the_bare_beginning_of_the_other() {
+    for n in PAIRS {
+        let (from, to) = tempos(n);
+        let (old, new) = (song(from, n + 120), song(to, n + 130));
+        let first = (20.0 / old.beat() / 4.0).round() as usize * 4;
+        let (mut change, playing, length) = looped(&old, &new, first, 4);
+        // The loop is as loud as the record, and the new song comes in as it is.
+        change.repeats[0].fade = 1.0;
+        change.enter.gain = vec![];
+        change.bass = None;
+        let (alone, drums) = (old.hits()[first - 8], new.hits()[16] - 0.01);
+        let before = without(&old, |at, class| at >= alone - 0.01 && class == Class::Chords);
+        let behind = without(&new, |at, class| at < drums && class != Class::Chords);
+        let name = format!("drums under a bare beginning {}", n + 1);
+        let apart = apart(&change, length, playing, &new, &new.record());
+        let most = apart.iter().copied().fold(0.0, f64::max);
+        println!("{name}: {} hits, at most {most:.1} ms apart", apart.len());
+        assert!(apart.len() >= 15 && most <= 15.0, "{name}: {apart:?}");
+        loop_passes(&name, change, length + BACK + AROUND, &before, &behind);
     }
 }

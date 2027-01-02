@@ -803,8 +803,10 @@ fn render_change_clock(
         .unwrap_or(0);
     let final_enter_gain = change.enter.gain.last().map(|p| p.value).unwrap_or(1.0);
     let old_effective_gain = old_curve_gain * old_song_gain;
-    let repeats = capture.finalize(old_effective_gain);
-    let mut echo = EchoBus::new(repeats, rate, ch);
+    let repeats = capture.finalize(old_effective_gain, old_frames);
+    let mut echo = EchoBus::new(repeats, rate, ch, change.bass.is_some());
+    // The old song goes on for a few milliseconds where a piece of it takes over.
+    let old_until = old_frames + echo.joint_frames();
     let silent_at = old_frames.max(echo.end_frame());
     let mut guard = initial_guard.unwrap_or_else(|| PeakGuard::new(rate));
 
@@ -825,7 +827,7 @@ fn render_change_clock(
 
     // The change runs until the old song and repeats are over AND the new song has come to rest.
     let end_clock = silent_at.max(actual_enter_at).max(enter_rest);
-    let old_edge = bass_at.map(|_| old_frames.div_ceil(4).min(max_edge)).unwrap_or(0);
+    let old_edge = bass_at.map(|_| silent_at.div_ceil(4).min(max_edge)).unwrap_or(0);
     let overlap_span = end_clock.saturating_sub(actual_enter_at);
     let new_edge = bass_at.map(|_| overlap_span.div_ceil(4).min(max_edge)).unwrap_or(0);
     // Keep the bass swap and the dry-blend tail strictly inside `[actual_enter_at, end_clock]`
@@ -848,6 +850,7 @@ fn render_change_clock(
     let mut old_lo = vec![0.0_f64; ch];
     let mut new_lo = vec![0.0_f64; ch];
     let mut mix_frame = vec![0.0_f64; ch];
+    let mut full_frame = vec![0.0_f64; ch];
     let mut out_chunk = Vec::with_capacity(BLOCK_FRAMES * ch);
     let mut written = 0u64;
     let mut early_fade: Option<(u64, u64)> = None; // (start_t, len_frames)
@@ -857,7 +860,7 @@ fn render_change_clock(
         let sec = t as f64 / rate_f;
         mix_frame.fill(0.0);
 
-        let old_active = t < old_frames && !old.is_done();
+        let old_active = t < old_until && !old.is_done();
 
         // If the old song breaks off strictly before `enter.after` (and before `leave.end`)
         // and no repeat bridges the gap, start the new song right now with a short crossfade
@@ -896,8 +899,9 @@ fn render_change_clock(
             }
         }
 
-        let has_old = if old_active && old.pull_one_frame(&mut old_frame) {
-            let g = eval_curve(&change.leave.gain, sec, old_curve_gain) * old_song_gain;
+        let mut has_old = if old_active && old.pull_one_frame(&mut old_frame) {
+            let joint = t.checked_sub(old_frames).map_or(1.0, |at| echo.old_in_joint(at));
+            let g = eval_curve(&change.leave.gain, sec, old_curve_gain) * old_song_gain * joint;
             for s in &mut old_frame {
                 *s *= g;
             }
@@ -921,6 +925,16 @@ fn render_change_clock(
             new_frame.fill(0.0);
             false
         };
+
+        if echo_active {
+            // A piece that keeps its bass belongs to the old song: it loses the bass when that changes over.
+            if bass_at.is_some() && early_fade.is_none() {
+                echo.mix_frame(t, &mut mix_frame, &mut old_frame);
+                has_old = true;
+            } else {
+                echo.mix_frame(t, &mut mix_frame, &mut full_frame);
+            }
+        }
 
         if let Some((start, len)) = early_fade {
             let pos = t.saturating_sub(start);
@@ -996,8 +1010,8 @@ fn render_change_clock(
             }
         }
 
-        if echo_active {
-            echo.mix_frame(t, &mut mix_frame);
+        for (o, s) in mix_frame.iter_mut().zip(&mut full_frame) {
+            *o += std::mem::take(s);
         }
 
         // Guard against clipping whenever two signals can sum (overlap or echo),
