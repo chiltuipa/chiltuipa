@@ -595,6 +595,7 @@ fn starts_with_default_config_when_first_frame_draws_before_shelves_arrive() {
     // while the page is still waiting or already be playing if shelves answered.
     draw_test(&mut app, 120, 34);
     assert!(app.intro_armed || app.intro.is_some(), "must not disarm while shelves are still loading");
+    hold_clock(&mut app);
 
     // Tick until the shelves arrive, then draw again; the animation must start.
     wait_home_ready(&mut app);

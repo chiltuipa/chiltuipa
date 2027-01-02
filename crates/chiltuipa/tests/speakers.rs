@@ -466,7 +466,7 @@ fn wait_until(app: &mut App, what: &str, mut cond: impl FnMut(&mut App) -> bool)
         if cond(app) {
             return common::text(screen.backend());
         }
-        assert!(Instant::now() < until, "timed out waiting for {what}; notice={:?} error={:?} device={:?}", app.notice, app.now.error, app.device);
+        assert!(Instant::now() < until, "timed out waiting for {what}; notice={:?} page={:?} error={:?} device={:?}", app.notice, app.outputs.as_ref().map(|p| &p.notice), app.now.error, app.device);
         std::thread::sleep(Duration::from_millis(20));
     }
 }
