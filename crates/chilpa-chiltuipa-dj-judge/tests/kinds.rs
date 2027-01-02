@@ -110,16 +110,17 @@ fn apart(change: &Change, old: &Song, new: &Song, record: &Take) -> Vec<f64> {
     let silent = take(vec![0.0; (old.seconds * f64::from(RATE)) as usize]);
     let heard = render(alone, &silent, record, length + 1.0);
     let frame = |seconds: f64| (seconds * f64::from(RATE)).round() as usize;
-    // The first 10 ms of a hit, within 60 ms around the place it would have if the speed were the mean one.
-    let (piece, reach) = (frame(0.01), frame(0.06));
+    // The first 5 ms of a hit (a crossing may begin soon behind them), within 60 ms around its place on paper.
+    let (piece, reach) = (frame(0.005), frame(0.06));
     let speeds = change.enter.speed.iter().map(|p| chilpa_chiltuipa_tempo::Point { at: p.at, value: p.value }).collect::<Vec<_>>();
     let speeds = chilpa_chiltuipa_tempo::Speeds::new(&speeds).unwrap();
     let place = |hit: f64| {
         let about = speeds.heard_at(hit - change.enter.from);
         let (struck, from) = (frame(hit) + 1, frame(AROUND + about) - reach);
         let hit = &record.samples()[struck..struck + piece];
-        let same = |at: &usize| heard.samples()[*at..at + piece].iter().zip(hit).all(|(a, b)| (a - b).abs() < 1e-6);
-        let at = (from..from + 2 * reach).find(same).unwrap_or_else(|| panic!("the hit at {about:.3} s is not whole"));
+        let off = |at: usize| heard.samples()[at..at + piece].iter().zip(hit).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+        let (at, off) = (from..from + 2 * reach).map(|at| (at, off(at))).min_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+        assert!(off < 1e-6, "the hit at {about:.3} s is not whole: {off} off at best, {} frames beside its place", at as i64 - (from + reach) as i64);
         (at - 1) as f64 / f64::from(RATE) - AROUND
     };
     let old: Vec<f64> = old.hits().into_iter().map(|h| h - begin).filter(|h| (0.0..=length).contains(h)).collect();
