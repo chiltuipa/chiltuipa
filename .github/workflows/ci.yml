@@ -50,7 +50,8 @@ jobs:
   test:
     name: test (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # The tests take 43 to 45 minutes on a runner of GitHub (1 January 2027).
+    timeout-minutes: 75
     permissions:
       contents: read
       pull-requests: read  # list the files a pull request changes (affected.sh)
@@ -83,10 +84,15 @@ jobs:
         with:
           shared-key: test-${{ matrix.name }}
           save-if: ${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f  # v2.90.18
+        if: steps.scope.outputs.run == 'true'
+        with:
+          tool: cargo-nextest@0.9.152
       # Unit, view (ratatui test backend), key and pseudo-terminal tests, and the
       # end-to-end test that plays to the file output.
       # Everything, or only the crates the change can reach (those with a changed file and
-      # every crate that depends on one).
+      # every crate that depends on one). nextest runs all test binaries in parallel across
+      # the runner's cores (no retries); cargo test --doc runs doctests nextest skips.
       - name: cargo test
         if: steps.scope.outputs.run == 'true'
         env:
@@ -95,7 +101,13 @@ jobs:
         run: |
           args=()
           if [ "$ALL" != true ]; then for c in $CRATES; do args+=(-p "$c"); done; fi
-          cargo test --locked --no-fail-fast "${args[@]}"
+          status=0
+          cargo nextest run --locked --no-fail-fast --no-tests=warn "${args[@]}" || status=$?
+          cargo test --locked --doc --no-fail-fast "${args[@]}" || status=$?
+          exit "$status"
+      - name: Room left on the disk
+        if: always() && steps.scope.outputs.run == 'true'
+        run: echo "::notice title=disk after tests::$(df -h / "$RUNNER_TEMP" | tail -n +2 | tr -s ' ' | tr '\n' ';')"
 
   # Build and unit-test -p chiltuipa the way the packages build it (packaging/build.sh): in Chilpa's
   # tree at the pin with our crates put in by scripts/setup.sh, inside the AlmaLinux 9 image of the
@@ -279,3 +291,7 @@ jobs:
           done
       - name: Flatpak keeps its permissions
         run: sh .github/scripts/check-flatpak-permissions.sh
+      - name: package licence fields agree with Cargo.lock
+        run: |
+          .github/scripts/tests/package-licences-test.sh
+          .github/scripts/package-licences.sh check

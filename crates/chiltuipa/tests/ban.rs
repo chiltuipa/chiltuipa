@@ -90,14 +90,8 @@ fn ear() -> &'static Ear {
     })
 }
 
-/// A room of its own for each test: the temporary folder holds the pipe.
+/// A room of its own for each test process: `turn_with` sets `TMPDIR` to the folder holding the pipe.
 fn room() -> std::sync::MutexGuard<'static, PathBuf> {
-    static OWN: OnceLock<()> = OnceLock::new();
-    OWN.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("chiltuipa-ear-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::env::set_var("TMPDIR", dir);
-    });
     let turn = turn_with(songs);
     records();
     ear().heard();

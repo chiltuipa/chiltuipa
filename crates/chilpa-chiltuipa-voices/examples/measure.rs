@@ -1,10 +1,10 @@
 //! How often what is found is right, against marks:
 //! `cargo run --release -p chilpa-chiltuipa-voices --example measure -- MODEL.pt FOLDER...`
 //! A folder holds `NAME.wav` (16 bit) and beside it `NAME.txt` with a line `FROM TO` in seconds for each voice.
-//! `NAME.lines`, where there is one, has a line `FROM TO` for each line of the lyrics. A name `Jazz-something` is
+//! `NAME.lines`, where there is one, has a line `FROM TO` for each line of the lyrics; the voices are its words then. A name `Jazz-something` is
 //! also counted under Jazz.
 mod common;
-use chilpa_chiltuipa_voices::{Curve, Found, Line, Shift, Sound, STEP};
+use chilpa_chiltuipa_voices::{Curve, Found, Line, Shift, Sound, Word, STEP};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -117,6 +117,17 @@ fn moved(lines: &Times, by: f64) -> Vec<Line> {
     lines.iter().enumerate().map(|(n, l)| Line { from: l.0 + by + 0.12 * ((n * 7) as f64).sin(), ..Line::default() }).collect()
 }
 
+/// The same with the words of each line, as unsteady as their line.
+fn worded(song: &Song, by: f64, ends: bool) -> Vec<Line> {
+    let mut lines = moved(&song.lines, by);
+    for (line, (from, to)) in lines.iter_mut().zip(&song.lines) {
+        let off = line.from - from;
+        let inside = song.marks.iter().filter(|w| (from - 0.01..to - 0.01).contains(&w.0));
+        line.words = inside.map(|w| Word { from: w.0 + off, to: ends.then_some(w.1 + off) }).collect();
+    }
+    lines
+}
+
 fn main() -> Result<(), String> {
     let mut arguments = std::env::args().skip(1);
     let model = common::model(&arguments.next().ok_or("measure MODEL.pt FOLDER...")?)?;
@@ -140,7 +151,7 @@ fn main() -> Result<(), String> {
             }
         });
         let songs = songs.into_inner().unwrap_or_default();
-        let (mut all, mut groups, mut lyrics) = (Sums::default(), BTreeMap::<&str, Sums>::new(), Sums::default());
+        let (mut all, mut groups, mut lyrics) = (Sums::default(), BTreeMap::<&str, Sums>::new(), [(); 3].map(|()| Sums::default()));
         let (mut shifts, mut false_ones) = (Vec::<(Shift, f64)>::new(), Vec::new());
         for (n, song) in &songs {
             let found = song.curve.look();
@@ -149,7 +160,11 @@ fn main() -> Result<(), String> {
             if song.lines.is_empty() { continue; }
             for (k, by) in [-2.7, 0.0, 1.3, 3.9].into_iter().enumerate() {
                 let (found, shift) = song.curve.with_lyrics(&moved(&song.lines, by));
-                if k == n % 4 { lyrics.add(song, &found); }
+                if k == n % 4 {
+                    lyrics[0].add(song, &found);
+                    lyrics[1].add(song, &song.curve.with_lyrics(&worded(song, by, false)).0);
+                    lyrics[2].add(song, &song.curve.with_lyrics(&worded(song, by, true)).0);
+                }
                 shifts.extend(shift.map(|s| (s, by)));
             }
             // The lyrics of the next song.
@@ -158,7 +173,9 @@ fn main() -> Result<(), String> {
         all.print(&folder);
         for (name, sums) in &groups { sums.print(name); }
         if shifts.is_empty() { continue; }
-        lyrics.print("the same songs with their lyrics, shifted by -2.7 to 3.9 s and unsteady by 0.12 s");
+        for (sums, what) in lyrics.iter().zip(["lines alone", "where words begin", "where words begin and end"]) {
+            sums.print(&format!("the same songs with their lyrics, {what}, shifted by -2.7 to 3.9 s and unsteady by 0.12 s"));
+        }
         for (least, most) in [(0.0, 0.7), (0.7, 0.8), (0.8, 0.9), (0.9, 0.95), (0.95, 1.1)] {
             let these: Vec<f64> = shifts.iter().filter(|s| (least..most).contains(&s.0.certainty)).map(|s| (s.0.seconds - s.1).abs()).collect();
             let wrong = false_ones.iter().filter(|s| (least..most).contains(&s.certainty)).count();

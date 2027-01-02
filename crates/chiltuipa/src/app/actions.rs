@@ -286,7 +286,9 @@ impl App {
                 Err(why) => return Some(why),
             }
         };
-        self.api.choose_language(code);
+        if let Err(why) = crate::services::choose_language(&mut self.api, code) {
+            return Some(why);
+        }
         self.mix_note_places();
         self.pages.clear();
         self.searched.clear();
@@ -295,22 +297,24 @@ impl App {
     }
 
     pub fn open_language(&mut self) {
-        let entries: Vec<(String, String)> = chilpa_chiltuipa_settings::read_section(&mut self.api, "appearance")
+        let entries: Vec<(String, String)> = crate::services::told(chilpa_chiltuipa_settings::read_section(&mut self.api, "appearance"))
             .into_iter()
             .find(|entry| entry.key == "appearance.language")
             .map(|entry| {
                 if entry.values.is_empty() {
-                    self.api.languages().iter().map(|&code| (format!("language:{code}"), code.to_string())).collect()
+                    let mut list: Vec<(String, String)> = self.api.languages().iter().map(|&code| (format!("language:{code}"), code.to_string())).collect();
+                    list.push((format!("language:{}", crate::lang::CODE), crate::lang::SELF_NAME.into()));
+                    list
                 } else {
                     entry.values.into_iter().zip(entry.options).map(|(code, label)| (format!("language:{code}"), label)).collect()
                 }
             })
             .unwrap_or_default();
         if entries.is_empty() {
-            self.notice = chilpa_i18n::t("Languages could not be read");
+            self.notice = crate::lang::t("Languages could not be read");
             return;
         }
-        let current = format!("language:{}", self.api.language());
+        let current = format!("language:{}", crate::services::current_language(&self.api));
         let cursor = entries.iter().position(|(act, _)| *act == current).unwrap_or(0);
         let keys = vec![String::new(); entries.len()];
         self.menu = Some(crate::app::Menu { entries, keys, cursor, key: String::new(), row: None, item: None, at: None });
@@ -325,8 +329,8 @@ impl App {
         if let Some(why) = self.choose_language(rest) {
             return Err(why);
         }
-        let chosen = self.api.language();
-        self.notice = chilpa_i18n::t_args("Language: {}", &[chosen]);
+        let chosen = crate::services::current_language(&self.api);
+        self.notice = crate::lang::translate(&chilpa_i18n::t_args("Language: {}", &[chosen]));
         Ok(())
     }
 

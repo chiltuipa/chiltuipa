@@ -1,0 +1,2 @@
+    # The control protocol of a player process: messages, frames, limits (serde and base64 only).
+    "chilpa-chiltuipa-ratings": set(),

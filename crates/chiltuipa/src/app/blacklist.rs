@@ -63,7 +63,7 @@ enum Target {
 impl Entry {
     /// The line as drawn and read: the name, and for an album its artist.
     pub fn text(&self) -> String {
-        if self.artist.is_empty() { self.name.clone() } else { chilpa_i18n::t_args("{} by {}", &[&self.name, &self.artist]) }
+        if self.artist.is_empty() { self.name.clone() } else { crate::lang::t_args("{} by {}", &[&self.name, &self.artist]) }
     }
 }
 
@@ -78,10 +78,10 @@ impl Blocks {
     }
 
     pub fn title(&self) -> String {
-        let name = [chilpa_i18n::t("Artists"), chilpa_i18n::t("Albums"), chilpa_i18n::t("Genres")];
+        let name = [crate::lang::t("Artists"), crate::lang::t("Albums"), crate::lang::t("Genres")];
         let tabs: Vec<String> = (0..3).map(|at| if at == self.tab { format!("[{} {}]", name[at], self.counts[at]) } else { format!("{} {}", name[at], self.counts[at]) }).collect();
-        let state = if self.enabled { chilpa_i18n::t("on") } else { chilpa_i18n::t("OFF: nothing is hidden") };
-        format!("{} ({state}) · {}", chilpa_i18n::t("Blacklist"), tabs.join(" · "))
+        let state = if self.enabled { crate::lang::t("on") } else { crate::lang::t("OFF: nothing is hidden") };
+        format!("{} ({state}) · {}", crate::lang::t("Blacklist"), tabs.join(" · "))
     }
 
     /// The open question, or nothing. The keys come first: a narrow window cuts off the end.
@@ -89,13 +89,13 @@ impl Blocks {
         if !self.clearing {
             return String::new();
         }
-        let tab = [chilpa_i18n::t("artists"), chilpa_i18n::t("albums"), chilpa_i18n::t("genres")][self.tab].clone();
-        chilpa_i18n::t_args("Take all {} off the blacklist? y yes, n no. They are shown and played again", &[&tab])
+        let tab = [crate::lang::t("artists"), crate::lang::t("albums"), crate::lang::t("genres")][self.tab].clone();
+        crate::lang::t_args("Take all {} off the blacklist? y yes, n no. They are shown and played again", &[&tab])
     }
 
     /// What the line under the title says when there is nothing to list.
     pub fn empty(&self) -> String {
-        if self.query.is_empty() { chilpa_i18n::t("Nothing is blocked here. B on an artist or a record blocks it") } else { chilpa_i18n::t("Nothing found. Esc clears the search") }
+        if self.query.is_empty() { crate::lang::t("Nothing is blocked here. B on an artist or a record blocks it") } else { crate::lang::t("Nothing found. Esc clears the search") }
     }
 }
 
@@ -156,8 +156,8 @@ impl App {
         };
         match (listed, self.blocked.on) {
             (false, _) => String::new(),
-            (true, true) => chilpa_i18n::t("blocked"),
-            (true, false) => chilpa_i18n::t("blocked, list off"),
+            (true, true) => crate::lang::t("blocked"),
+            (true, false) => crate::lang::t("blocked, list off"),
         }
     }
 
@@ -201,7 +201,7 @@ impl App {
             }
             return match event.code {
                 KeyCode::Char('y' | 'Y') => self.blacklist_clear(),
-                KeyCode::Char('n' | 'N') | KeyCode::Esc => (page.clearing, page.notice) = (false, chilpa_i18n::t("Kept: nothing was taken off")),
+                KeyCode::Char('n' | 'N') | KeyCode::Esc => (page.clearing, page.notice) = (false, crate::lang::t("Kept: nothing was taken off")),
                 _ => {}
             };
         }
@@ -222,7 +222,7 @@ impl App {
             KeyCode::Char('u' | 'x') | KeyCode::Delete => self.blacklist_take_off(),
             KeyCode::Char('C') => {
                 if page.rows.is_empty() && page.counts[page.tab] == 0 {
-                    page.notice = chilpa_i18n::t("Nothing is blocked here, so there is nothing to take off");
+                    page.notice = crate::lang::t("Nothing is blocked here, so there is nothing to take off");
                 } else {
                     page.clearing = true;
                 }
@@ -233,7 +233,7 @@ impl App {
                 let Some(page) = &self.blocklist else { return };
                 let on = !page.enabled;
                 let done = self.api.blacklist_set_enabled(on);
-                let said = if !done { chilpa_i18n::t("The blacklist could not be switched") } else if on { chilpa_i18n::t("The blacklist is on: what it lists is hidden. s turns it off again, the list stays") } else { chilpa_i18n::t("The blacklist is off: nothing is hidden, the list is kept. s turns it on again") };
+                let said = if !done { crate::lang::t("The blacklist could not be switched") } else if on { crate::lang::t("The blacklist is on: what it lists is hidden. s turns it off again, the list stays") } else { crate::lang::t("The blacklist is off: nothing is hidden, the list is kept. s turns it on again") };
                 self.blacklist_changed(said);
             }
             _ => {}
@@ -246,7 +246,7 @@ impl App {
         (page.cursor, page.top, page.query) = (0, 0, String::new());
         self.blacklist_read();
         if let Some(page) = &mut self.blocklist {
-            page.notice = [chilpa_i18n::t("Artists"), chilpa_i18n::t("Albums"), chilpa_i18n::t("Genres")][page.tab].clone();
+            page.notice = [crate::lang::t("Artists"), crate::lang::t("Albums"), crate::lang::t("Genres")][page.tab].clone();
         }
     }
 
@@ -271,9 +271,9 @@ impl App {
         let Some(entry) = page.rows.get(page.cursor).cloned() else { return };
         let kind = KINDS[page.tab];
         let said = if self.api.blacklist_remove(kind, &entry.key) {
-            chilpa_i18n::t_args("Taken off: {}. B on it blocks it again", &[&entry.text()])
+            crate::lang::t_args("Taken off: {}. B on it blocks it again", &[&entry.text()])
         } else {
-            chilpa_i18n::t("It could not be taken off")
+            crate::lang::t("It could not be taken off")
         };
         self.blacklist_changed(said);
     }
@@ -282,7 +282,7 @@ impl App {
         let Some(page) = &mut self.blocklist else { return };
         page.clearing = false;
         let taken = self.api.blacklist_clear(KINDS[page.tab]);
-        let said = if taken == 0 { chilpa_i18n::t("Nothing could be taken off") } else { chilpa_i18n::tf("Taken off: {} entry. B on it blocks it again", "Taken off: {} entries. B on one blocks it again", taken as i64, &[&taken.to_string()]) };
+        let said = if taken == 0 { crate::lang::t("Nothing could be taken off") } else { crate::lang::tf("Taken off: {} entry. B on it blocks it again", "Taken off: {} entries. B on one blocks it again", taken as i64, &[&taken.to_string()]) };
         self.blacklist_changed(said);
     }
 
@@ -290,7 +290,7 @@ impl App {
     pub(super) fn block_key(&mut self, whole_page: bool) {
         let target = if whole_page { self.page_target() } else { self.row_target().or_else(|| self.page_target()) };
         let Some(target) = target else {
-            self.notice = chilpa_i18n::t("Put the cursor on an artist or a record to block it (B), or open one and press b");
+            self.notice = crate::lang::t("Put the cursor on an artist or a record to block it (B), or open one and press b");
             return;
         };
         let said = match target {
@@ -298,7 +298,7 @@ impl App {
                 let was = self.api.blacklist_artist_blocked(&name);
                 match self.api.blacklist_toggle_artist(&name, "") {
                     Some(now) if now != was => blocked_words(&name, now),
-                    _ => chilpa_i18n::t("The blacklist could not be changed"),
+                    _ => crate::lang::t("The blacklist could not be changed"),
                 }
             }
             Target::Album(id, title) => {
@@ -306,7 +306,7 @@ impl App {
                 let was = menu.as_array().into_iter().flatten().any(|e| e["act"] == "blacklist:unblock");
                 match self.api.blacklist_album_call(if was { "blacklist:unblock" } else { "blacklist:block" }, id) {
                     Some(now) if now != was => blocked_words(&title, now),
-                    _ => chilpa_i18n::t("The blacklist could not be changed"),
+                    _ => crate::lang::t("The blacklist could not be changed"),
                 }
             }
         };
@@ -341,13 +341,13 @@ impl App {
     /// `:block genre NAME` and `:unblock genre NAME`: Chilpa's own genre switch, since no page of ours lists genres.
     pub(super) fn block_genre(&mut self, name: &str, block: bool) -> Result<(), String> {
         let info: Value = serde_json::from_str(&self.api.blacklist_genre_json(name)).unwrap_or_default();
-        let Some(blocked) = info["blocked"].as_bool() else { return Err(chilpa_i18n::t("That is not a genre")) };
+        let Some(blocked) = info["blocked"].as_bool() else { return Err(crate::lang::t("That is not a genre")) };
         let shown = info["name"].as_str().unwrap_or(name).to_string();
         if blocked != block && self.api.blacklist_toggle_genre(name).is_none() {
-            return Err(chilpa_i18n::t("The blacklist could not be changed"));
+            return Err(crate::lang::t("The blacklist could not be changed"));
         }
         self.chilpa_spoke();
-        self.notice = if blocked == block { chilpa_i18n::t_args("{} was already so", &[&shown]) } else { blocked_words(&shown, block) };
+        self.notice = if blocked == block { crate::lang::t_args("{} was already so", &[&shown]) } else { blocked_words(&shown, block) };
         self.blocked_read();
         self.reload();
         Ok(())
@@ -357,9 +357,9 @@ impl App {
 /// What the key did, and how to undo it.
 fn blocked_words(name: &str, now: bool) -> String {
     if now {
-        chilpa_i18n::t_args("{} is blocked: Undo: press the same key again", &[name])
+        crate::lang::t_args("{} is blocked: Undo: press the same key again", &[name])
     } else {
-        chilpa_i18n::t_args("{} is not blocked now. Block it again: the same key", &[name])
+        crate::lang::t_args("{} is not blocked now. Block it again: the same key", &[name])
     }
 }
 

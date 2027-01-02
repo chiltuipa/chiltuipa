@@ -1,0 +1,41 @@
+msgid ""
+msgstr ""
+"Language: ja\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "About the album"
+msgstr "アルバムについて"
+
+msgid "Album credits"
+msgstr "アルバムのクレジット"
+
+msgid "Fetching more about it from the internet…"
+msgstr "インターネットから詳しい情報を取得中…"
+
+msgid "Link"
+msgstr "リンク"
+
+msgid "More about it could not be fetched; this is what is on disk"
+msgstr "詳しい情報を取得できませんでした。ディスク上の情報を表示します"
+
+msgid "Nothing is known about it"
+msgstr "情報がありません"
+
+msgid "Signal path"
+msgstr "信号経路"
+
+msgid "Source of the text"
+msgstr "テキストの出典"
+
+msgid "Summary"
+msgstr "概要"
+
+msgid "The answer about the track could not be read"
+msgstr "トラックについての応答を読めませんでした"
+
+msgid "Verdict"
+msgstr "判定"
+
+msgid "Where it comes from"
+msgstr "出どころ"

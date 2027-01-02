@@ -16,11 +16,16 @@ mod archive;
 mod curve;
 mod error;
 mod lyrics;
+#[cfg(test)]
+#[path = "../tests/common/made.rs"]
+mod made;
 mod net;
 #[cfg(test)]
 mod properties;
 mod sound;
 mod spectrum;
+#[cfg(test)]
+mod speed;
 
 pub use curve::{Curve, Found, Place, Voice, STEP};
 pub use error::{Error, Result};

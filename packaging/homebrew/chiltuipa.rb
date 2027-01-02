@@ -6,7 +6,20 @@ class Chiltuipa < Formula
   url "URL"
   version "VERSION"
   sha256 "SHA256"
-  license "MIT"
+  license all_of: [
+    "Apache-2.0",
+    { "Apache-2.0" => { with: "LLVM-exception" } },
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+  ]
 
   depends_on "cmake" => :build
   depends_on "nasm" => :build

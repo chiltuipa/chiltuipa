@@ -67,8 +67,8 @@ unsafe fn appkit_sign() -> Result<(), String> {
     send_obj(button, "setAccessibilityLabel:", title);
 
     let menu = send_id(class("NSMenu")?, "new")?;
-    add_item(menu, &chilpa_i18n::t("Pause"), "pause:")?;
-    add_item(menu, &chilpa_i18n::t("End"), "end:")?;
+    add_item(menu, &crate::lang::t("Pause"), "pause:")?;
+    add_item(menu, &crate::lang::t("End"), "end:")?;
     send_obj(item, "setMenu:", menu);
     media_keys()?;
 

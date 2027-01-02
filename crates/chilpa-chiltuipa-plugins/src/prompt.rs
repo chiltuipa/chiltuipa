@@ -51,12 +51,12 @@ fn pieces(head: &str, body: &[String], allow: bool, width: usize) -> Vec<String>
         }
         out
     };
-    let short = told(chilpa_i18n::t("y yes, n no"), None);
+    let short = told(chilpa_chiltuipa_lang::t("y yes, n no"), None);
     if short.len() == 1 {
         return short;
     }
-    let foot = if allow { chilpa_i18n::t("Allow this and turn it on? y yes, n no") } else { chilpa_i18n::t("y yes, n no") };
-    told(chilpa_i18n::t("y yes, n no. Down reads on."), Some(foot))
+    let foot = if allow { chilpa_chiltuipa_lang::t("Allow this and turn it on? y yes, n no") } else { chilpa_chiltuipa_lang::t("y yes, n no") };
+    told(chilpa_chiltuipa_lang::t("y yes, n no. Down reads on."), Some(foot))
 }
 
 /// Puts `text` behind what the last line holds, as a sentence of its own, and goes on in new lines.
@@ -150,12 +150,12 @@ impl Model {
                 .unwrap_or_default(),
             Step::List => {
                 let (tab, empty) = match self.tab {
-                    Tab::Installed => (chilpa_i18n::t("Installed"), self.count() == 0),
+                    Tab::Installed => (chilpa_chiltuipa_lang::t("Installed"), self.count() == 0),
                     Tab::Catalog => (
-                        chilpa_i18n::t("Catalog"),
+                        chilpa_chiltuipa_lang::t("Catalog"),
                         self.filtered_catalog().is_empty(),
                     ),
-                    Tab::Updates => (chilpa_i18n::t("Updates"), self.update_rows().is_empty()),
+                    Tab::Updates => (chilpa_chiltuipa_lang::t("Updates"), self.update_rows().is_empty()),
                 };
                 if !empty {
                     return String::new();

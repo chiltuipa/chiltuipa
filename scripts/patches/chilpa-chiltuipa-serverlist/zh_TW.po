@@ -1,0 +1,109 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Chilpa\n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: 2026-12-11 19:31+0800\n"
+"Last-Translator: Lushih Hsieh <bruce (at) mail.kh.edu.tw>\n"
+"Language-Team: zh_TW\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Poedit 3.10\n"
+
+msgid "\"{}\" is off. Turn it on with d to sync it."
+msgstr "「{}」已關閉。按 d 開啟後即可同步。"
+
+msgid "1 Navidrome or another OpenSubsonic server · 2 Jellyfin · 3 Plex · Esc back"
+msgstr "1 Navidrome 或其他 OpenSubsonic 伺服器 · 2 Jellyfin · 3 Plex · Esc 返回"
+
+msgid "Added \"{}\"."
+msgstr "已加入「{}」。"
+
+msgid "Address of the server:"
+msgstr "伺服器位址："
+
+msgid "Choose at least one library."
+msgstr "請至少選擇一個音樂庫。"
+
+msgid "Code:"
+msgstr "代碼："
+
+msgid "Enter go on · Tab next field · Esc cancel"
+msgstr "Enter 繼續 · Tab 下一欄 · Esc 取消"
+
+msgid "Enter it at:"
+msgstr "請至此輸入："
+
+msgid "Kept \"{}\"."
+msgstr "已保留「{}」。"
+
+msgid "No servers yet. Press a to add one."
+msgstr "尚無伺服器。按 a 新增。"
+
+msgid "Password:"
+msgstr "密碼："
+
+msgid "Playlists of yours that hold its songs lose them."
+msgstr "你的播放清單中若含其歌曲，也會一併移除。"
+
+msgid "Remove \"{}\"? These leave the library: tracks {}, albums {}, playlists {}, plays {}."
+msgstr "移除「{}」？以下項目會離開音樂庫：曲目 {}、專輯 {}、播放清單 {}、播放次數 {}。"
+
+msgid "The password is an API key (Space turns it on):"
+msgstr "密碼是 API 金鑰（Space 開啟）："
+
+msgid "The server is gone from the list."
+msgstr "伺服器已從清單中消失。"
+
+msgid "This server reads only the password itself. Send it, on this network only?"
+msgstr "此伺服器只讀取密碼本身。僅在此網路上傳送嗎？"
+
+msgid "User:"
+msgstr "使用者："
+
+msgid "Waiting for the code to be entered · Esc cancel"
+msgstr "等待輸入代碼 · Esc 取消"
+
+msgid "What leaves the library with \"{}\" could not be read, so nothing was removed. Try again."
+msgstr "無法讀取隨「{}」離開音樂庫的項目，因此未移除任何內容。請再試一次。"
+
+msgid "Working…"
+msgstr "處理中…"
+
+msgid "does not answer"
+msgstr "沒有回應"
+
+msgid "no"
+msgstr "否"
+
+msgid "off"
+msgstr "關"
+
+msgid "plain http"
+msgstr "未加密 http"
+
+msgid "syncing"
+msgstr "同步中"
+
+msgid "y removes · any other key keeps it"
+msgstr "y 移除 · 其他鍵保留"
+
+msgid "y removes, any other key keeps it."
+msgstr "y 移除，其他鍵保留。"
+
+msgid "y sends the password · n cancels"
+msgstr "y 傳送密碼 · n 取消"
+
+msgid "yes"
+msgstr "是"
+
+msgid "↑↓ move · Enter choose · Esc cancel"
+msgstr "↑↓ 移動 · Enter 選擇 · Esc 取消"
+
+msgid "↑↓ move · Space choose · Enter add the server · Esc cancel"
+msgstr "↑↓ 移動 · Space 選擇 · Enter 新增伺服器 · Esc 取消"
+
+msgid "↑↓ move · a add · s sync · d turn off or on · x remove · Esc close"
+msgstr "↑↓ 移動 · a 新增 · s 同步 · d 開關 · x 移除 · Esc 關閉"
