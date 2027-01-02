@@ -218,9 +218,11 @@ impl App {
             return;
         }
         // Chilpa takes `:SET` and `:/set` for `:set` too: ask again once it has read the line (#319).
-        if result["action"] == "settings.set" && crate::services::held_off(result["key"].as_str().unwrap_or_default()) {
-            line.error = crate::services::reason();
-            return;
+        if result["action"] == "settings.set" {
+            if let Some(why) = crate::services::refused(result["key"].as_str().unwrap_or_default()) {
+                line.error = why;
+                return;
+            }
         }
         self.command = None;
         let action = result["action"].as_str().unwrap_or_default().to_string();
@@ -337,8 +339,9 @@ impl App {
                 self.restart_command();
                 Some(Ok(()))
             }
-            // The two switches of Chilpa's online services are held off here; a change would be written into the shared file (#319).
-            "set" if crate::services::held_off(rest.split(|c: char| c.is_whitespace() || c == '=').next().unwrap_or_default()) => Some(Err(crate::services::reason())),
+            // The two switches of Chilpa's online services are held off here; a change would be written into the shared file
+            // (#319). What belongs to Chilpa's Moods is the desktop's.
+            "set" => crate::services::refused(rest.split(|c: char| c.is_whitespace() || c == '=').next().unwrap_or_default()).map(Err),
             "tabclose" | "tabc" if rest.is_empty() => {
                 self.run("nav.closeTab", &Value::Null);
                 Some(Ok(()))

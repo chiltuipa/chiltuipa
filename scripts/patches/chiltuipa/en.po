@@ -642,6 +642,9 @@ msgstr ""
 msgid "Menu of a row"
 msgstr ""
 
+msgid "Moods is switched on and set in the desktop Chilpa. This program does not run it, and nothing was changed."
+msgstr ""
+
 msgid "More by {}"
 msgstr ""
 

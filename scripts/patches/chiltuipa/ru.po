@@ -670,6 +670,9 @@ msgstr "Отметки в очереди служат для копирован�
 msgid "Menu of a row"
 msgstr "Меню строки"
 
+msgid "Moods is switched on and set in the desktop Chilpa. This program does not run it, and nothing was changed."
+msgstr "«Настроения» включаются и настраиваются в настольной программе Chilpa. Эта программа их не запускает, ничего не изменено."
+
 msgid "More by {}"
 msgstr "Ещё от {}"
 

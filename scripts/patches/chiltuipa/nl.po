@@ -642,6 +642,9 @@ msgstr "Markeringen in de wachtrij zijn om te kopiëren (C); Esc haalt ze weg"
 msgid "Menu of a row"
 msgstr "Menu van een regel"
 
+msgid "Moods is switched on and set in the desktop Chilpa. This program does not run it, and nothing was changed."
+msgstr "Stemmingen wordt ingeschakeld en ingesteld in Chilpa voor de desktop. Dit programma voert het niet uit en er is niets gewijzigd."
+
 msgid "More by {}"
 msgstr "Meer van {}"
 

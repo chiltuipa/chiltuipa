@@ -642,6 +642,9 @@ msgstr "As marcas na fila servem para copiar (C); Esc retira-as"
 msgid "Menu of a row"
 msgstr "Menu de uma linha"
 
+msgid "Moods is switched on and set in the desktop Chilpa. This program does not run it, and nothing was changed."
+msgstr "Humores é ativado e configurado no Chilpa para desktop. Este programa não o executa, e nada foi alterado."
+
 msgid "More by {}"
 msgstr "Mais de {}"
 

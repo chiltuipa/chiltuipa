@@ -642,6 +642,9 @@ msgstr "Markierungen in der Warteschlange sind zum Kopieren da (C); Esc hebt sie
 msgid "Menu of a row"
 msgstr "Menü einer Zeile"
 
+msgid "Moods is switched on and set in the desktop Chilpa. This program does not run it, and nothing was changed."
+msgstr "Stimmungen wird im Desktop-Programm Chilpa eingeschaltet und eingestellt. Dieses Programm führt es nicht aus, und nichts wurde geändert."
+
 msgid "More by {}"
 msgstr "Mehr von {}"
 

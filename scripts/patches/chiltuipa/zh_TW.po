@@ -622,6 +622,9 @@ msgstr "佇列中的標記用於複製 (C)；按 Esc 取消"
 msgid "Menu of a row"
 msgstr "列的選單"
 
+msgid "Moods is switched on and set in the desktop Chilpa. This program does not run it, and nothing was changed."
+msgstr "「心情」須在桌面版 Chilpa 中開啟和設定。此程式不會執行它，也未變更任何設定。"
+
 msgid "More by {}"
 msgstr "{} 的更多作品"
 

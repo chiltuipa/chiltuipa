@@ -51,7 +51,7 @@ const FOLLOWED_SETTING: &str = "ui.home.sections";
 /// interrupted scan that work is the desktop's: two programs would do it at once, in one library. So the switch
 /// is off in this program at every start, whatever Chilpa's file or an older copy here says. What Moods found
 /// out is in the library and is used from there.
-const MOODS: &str = "moods.";
+pub(crate) const MOODS: &str = "moods.";
 const MOODS_OFF: &str = "moods.on = false";
 
 /// The comment that remembers the line last copied from Chilpa.

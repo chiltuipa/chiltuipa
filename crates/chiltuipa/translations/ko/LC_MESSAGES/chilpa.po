@@ -1802,6 +1802,9 @@ msgstr "아래에 더 있습니다. 아래 화살표로 스크롤하세요. 다 
 msgid "More below: PageDown scrolls."
 msgstr "아래에 더 있습니다. PageDown으로 스크롤하세요."
 
+msgid "Moods is switched on and set in the desktop Chilpa. This program does not run it, and nothing was changed."
+msgstr "무드는 데스크톱 Chilpa에서 켜고 설정합니다. 이 프로그램은 무드를 실행하지 않으며, 변경된 내용은 없습니다."
+
 msgid "More by {}"
 msgstr "{}의 다른 음악"
 

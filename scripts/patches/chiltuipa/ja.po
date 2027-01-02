@@ -614,6 +614,9 @@ msgstr "キューの印はコピー用です (C)。Esc で外します"
 msgid "Menu of a row"
 msgstr "行のメニュー"
 
+msgid "Moods is switched on and set in the desktop Chilpa. This program does not run it, and nothing was changed."
+msgstr "ムードの有効化と設定はデスクトップ版 Chilpa で行います。このプログラムでは実行されず、何も変更されていません。"
+
 msgid "More by {}"
 msgstr "{} の他の作品"
 
