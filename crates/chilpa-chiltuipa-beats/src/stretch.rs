@@ -75,4 +75,16 @@ mod tests {
         // Beats at one and the same time are no stretch, and no number either.
         assert!(find(&beats(|_, b| b.time = 1.0), true).iter().all(|c| *c == 0.0));
     }
+
+    #[test]
+    fn fast_music_is_surer_than_slow_music() {
+        // The same twenty beats, so many seconds apart.
+        let apart = |seconds: f64, with_model| find(&beats(|i, b| { b.time = i as f64 * seconds; b.certainty = 0.6; }), with_model)[0];
+        for with_model in [true, false] {
+            assert!(apart(0.4, with_model) > apart(0.5, with_model) + 0.01);
+        }
+        // Only the numbers for the model take something away from slow music.
+        assert!(apart(0.7, true) < apart(0.5, true) - 0.01);
+        assert!((apart(0.7, false) - apart(0.5, false)).abs() < 1e-6);
+    }
 }
