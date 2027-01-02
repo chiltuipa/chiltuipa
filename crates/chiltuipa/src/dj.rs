@@ -19,7 +19,8 @@
 //! - A song that is left out goes at once, before the file that takes its place is written: whatever happens to that file,
 //!   the song does not play. Until it is there the rest of the song that plays follows, as always when nothing is ready.
 //! - The key for the next song asks for the change into it. What cannot come within a few seconds is a short fade, a file
-//!   of its own behind the part that plays, and when that is not there either the key goes straight over (`next`).
+//!   of its own behind the part that plays, and when that is not there either the key goes straight over (`next`). The
+//!   back key, or the song that plays chosen in the queue, takes all of that back.
 //! - Only songs that were in the queue already come into it again, so a rule about what may play holds as before.
 //! - No file name is used twice: each thread writes into a folder of its own, because a file of the one before it may still
 //!   play when DJ mode is switched on again.
@@ -233,6 +234,8 @@ pub struct Pressed {
     played: usize,
     /// The file of the song before, when that one was still heard.
     before: Option<String>,
+    /// The short fade of the song sounds, or is about to.
+    fades: bool,
 }
 
 /// A song that was moved up because its tempo fits, and has not sounded yet.
@@ -576,11 +579,13 @@ impl Dj {
         true
     }
 
-    /// What is heard when the back key is pressed, for [`Dj::after_back`].
-    pub fn before_back(&self, api: &Chilpa) -> Pressed {
+    /// Before the back key does its work: what the key for the next song began does not come any more. What is heard then,
+    /// for [`Dj::after_back`].
+    pub fn before_back(&mut self, api: &mut Chilpa) -> Pressed {
+        let fades = self.take_back(api);
         let now = api.now_playing();
         let before = self.mixed.iter().find_map(|m| m.still_before(now.index, now.seconds));
-        Pressed { played: now.index, before: before.map(|heard| heard.row.path) }
+        Pressed { played: now.index, before: before.map(|heard| heard.row.path), fades }
     }
 
     /// After the back key. When it went to the start of the file that played, which can begin with the end of the song
@@ -595,7 +600,7 @@ impl Dj {
             }
             return;
         }
-        let Some((song, rest)) = self.mixed.iter().find(|m| m.is_at(played)).map(|m| (m.song, m.song != played)) else { return };
+        let Some((song, rest)) = self.mixed.iter().find(|m| m.is_at(played)).map(|m| (m.song, pressed.fades || m.song != played)) else { return };
         let Some(start) = self.second(song, 0.0) else { return };
         if !rest {
             if api.now_playing().index == played { api.seek(start); }
@@ -610,6 +615,13 @@ impl Dj {
     pub fn before_play(&mut self, api: &mut Chilpa, key: &str) -> String {
         let playing = api.now_playing().index;
         let Some(place) = place_of(key).filter(|place| key_of(api, *place).as_deref() == Some(key)) else { return key.to_string() };
+        if place == playing || self.mixed.iter().any(|m| m.is_at(playing) && m.is_at(place)) {
+            self.take_back(api);
+            // The rest of a song and its fade are files of their own: the song begins with its first one.
+            let Some(song) = self.mixed.iter().find(|m| m.is_at(playing)).map(|m| m.song) else { return key.to_string() };
+            if song != playing { self.start = self.second(song, 0.0).map(|start| (song, start, Instant::now())); }
+            return key_of(api, song).unwrap_or_else(|| key.to_string());
+        }
         let Some(song) = self.mixed.iter().find(|m| m.change && m.is_at(place) && !m.is_at(playing)).map(|m| m.song) else { return key.to_string() };
         let back = self.start_over(api).into_iter().find(|(file, _)| *file == song);
         back.and_then(|(_, own)| key_of(api, own)).unwrap_or_else(|| key.to_string())

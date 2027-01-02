@@ -367,7 +367,7 @@ impl App {
             return;
         }
         let (device, exact) = self.api.chosen_output();
-        let pressed = self.dj.before_back(&self.api);
+        let pressed = self.dj.before_back(&mut self.api);
         self.api.back_pressed(&device, exact);
         self.dj.after_back(&mut self.api, pressed);
     }

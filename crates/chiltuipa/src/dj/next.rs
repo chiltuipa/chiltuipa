@@ -7,6 +7,8 @@
 //!
 //! The fade is a file of its own behind what plays. It is written from the file that sounds, so nothing has to be known
 //! about either song, and by a thread of its own, because the one of DJ mode may be busy with a long look at a song.
+//!
+//! Back undoes the key: then nothing of this comes any more, and the song plays to its own end.
 
 use super::words::into_words;
 use super::{add, arrange, entry, own_place, sound_of, start_thread, take_out, upcoming, Dj, Mixed, Placed, Wish, STARTING, TRIES, WRITING};
@@ -14,11 +16,11 @@ use chilpa_api::{Chilpa, NowPlaying, TrackRow};
 use chilpa_chiltuipa_dj_stream::set::{fade_out, Leaving, Made, Part};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// So many seconds after the key the next song comes in at the latest, when its change can be made by then.
 const PATIENCE: f64 = 6.0;
-/// After so many more something went wrong, or the listener went back in the song: the next song comes at once.
+/// After so many more something went wrong, or the listener jumped back in the song: the next song comes at once.
 const LATEST: f64 = PATIENCE + 4.0;
 /// How long the fade is, and the time it is given to be written in.
 const FADE: f64 = 1.5;
@@ -37,7 +39,9 @@ pub enum Next {
 pub(super) struct Going {
     /// The row that played when the key was pressed.
     from: usize,
-    since: Instant,
+    /// How long that was heard since, without the pauses, and when that was last looked at.
+    waited: Duration,
+    looked: Instant,
     pub(super) next: TrackRow,
     by: By,
 }
@@ -66,7 +70,8 @@ struct Fade {
 
 impl Drop for Fade {
     fn drop(&mut self) {
-        if !self.done && matches!(self.written.try_recv(), Ok(Some(_))) { let _ = std::fs::remove_file(&self.file); }
+        // While it is being written its thread removes it, which nobody listens to any more.
+        if !self.done { let _ = std::fs::remove_file(&self.file); }
     }
 }
 
@@ -89,13 +94,15 @@ impl Dj {
         // A later change or another one is not wanted any more.
         if self.asked.as_ref().is_some_and(|asked| asked.again.is_some()) { self.forget(); }
         let row = next.1.clone();
-        self.going = Some(Going { from: now.index, since: Instant::now(), next: row.clone(), by: By::Change });
+        self.going = Some(Going { from: now.index, waited: Duration::ZERO, looked: Instant::now(), next: row.clone(), by: By::Change });
         if self.comes_in(&now) <= PATIENCE {
             self.goes_by(By::Itself);
-        } else if !(self.has_patience(&now, 0) && self.want_now(api, next, &later, 0).is_ok()) {
+        } else {
+            let (in_time, can_mix) = (self.has_patience(&now, 0), self.can_mix(&row.path));
             // One slow file is no reason to never try it again.
-            if let Some(seconds) = &mut self.rewriting { *seconds /= 2.0; }
-            if !self.begin_fade(api, &now) { return self.straight_over(api); }
+            if let Some(seconds) = self.rewriting.as_mut().filter(|_| can_mix && !in_time) { *seconds /= 2.0; }
+            let comes = in_time && self.want_now(api, next, &later, 0).is_ok();
+            if !comes && !self.begin_fade(api, &now) { return self.straight_over(api); }
         }
         Next::Comes(Some(into_words(&row.title)))
     }
@@ -113,6 +120,20 @@ impl Dj {
         self.drop_fade(api, playing);
     }
 
+    /// The listener goes back to the start of what plays, or further: the next song does not come sooner than by itself. True
+    /// when the song fades already, or is about to. The fade goes when the song plays again (`go_on`).
+    pub(super) fn take_back(&mut self, api: &mut Chilpa) -> bool {
+        self.going = None;
+        if self.jump.is_some() {
+            // What waits in the queue begins in the middle of the song.
+            self.start_over(api);
+        } else if self.asked.as_ref().and_then(|asked| asked.again.as_ref()).is_some_and(|again| again.wish == Wish::Now) {
+            self.forget();
+        }
+        let playing = api.now_playing().index;
+        self.mixed.iter().any(|m| m.is_at(playing) && m.fade.is_some())
+    }
+
     fn goes_by(&mut self, by: By) {
         if let Some(going) = &mut self.going { going.by = by; }
     }
@@ -128,13 +149,18 @@ impl Dj {
     /// A change that is asked for now is there before the listener has waited too long. Without the key there is no hurry.
     pub(super) fn has_patience(&self, now: &NowPlaying, late: u32) -> bool {
         let (place, from, _) = self.soonest(now, late);
-        self.going.as_ref().is_none_or(|going| going.since.elapsed().as_secs_f64() + from - place <= PATIENCE)
+        self.going.as_ref().is_none_or(|going| going.waited.as_secs_f64() + from - place <= PATIENCE)
     }
 
     /// Looks after the next song the listener waits for. True when the queue changed.
     pub(super) fn go_on(&mut self, api: &mut Chilpa) -> bool {
-        let Some(from) = self.going.as_ref().map(|going| going.from) else { return false };
         let now = api.now_playing().clone();
+        let Some(from) = self.going.as_ref().map(|going| going.from) else {
+            // Nobody waits for the next song any more, and the fade has not begun or the song plays again.
+            let left = self.mixed.iter().any(|m| m.is_at(now.index) && m.fade.as_ref().is_some_and(|(row, _)| *row != now.index));
+            if left { self.start_over(api); }
+            return left;
+        };
         // The rest of a song is still that song.
         if now.index != from && !self.mixed.iter().any(|m| m.is_at(from) && m.is_at(now.index)) || !now.playing {
             self.going = None;
@@ -145,9 +171,11 @@ impl Dj {
             self.start_over(api);
             return true;
         }
-        if !sounds(&now) { return false; }
         let Some(going) = &mut self.going else { return false };
-        let waited = going.since.elapsed().as_secs_f64();
+        let passed = std::mem::replace(&mut going.looked, Instant::now()).elapsed();
+        if !sounds(&now) { return false; }
+        going.waited += passed;
+        let waited = going.waited.as_secs_f64();
         if waited > LATEST { return self.over_now(api); }
         match &mut going.by {
             By::Itself => false,
@@ -251,7 +279,7 @@ impl Dj {
         if let Some((index, second, since)) = self.start {
             let there = sounds && index == playing;
             if there || since.elapsed() > STARTING { self.start = None; }
-            if there { api.seek(second); }
+            if there && second > 0.0 { api.seek(second); }
             return false;
         }
         let Some((index, second)) = self.jump else { return false };

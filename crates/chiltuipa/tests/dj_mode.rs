@@ -888,6 +888,8 @@ struct Pressed {
 fn mixing_player(songs: &[String]) -> chiltuipa::player::FacadeEngine {
     in_real_time();
     let mut api = chiltuipa::services::new_facade();
+    // A song that is started again goes to the chosen output.
+    api.use_output("file:capture", false);
     play(&mut api, songs);
     let mut player = chiltuipa::player::FacadeEngine::new(api);
     player.player(PlayerCmd::Set { key: "dj".into(), value: "on".into() }).unwrap();
@@ -1037,6 +1039,82 @@ fn the_key_before_a_song_that_cannot_be_mixed_fades_over() {
     assert!(loud(&fade[..2_000]) > 10_000 && loud(&fade[fade.len() - 400..]) < 300, "{} {}", loud(&fade[..2_000]), loud(&fade[fade.len() - 400..]));
     let louder = fade.chunks(6_615).map(loud).collect::<Vec<_>>();
     assert!(louder.is_sorted_by(|a, b| a >= b), "it only gets softer: {louder:?}");
+    no_files_left();
+}
+
+/// How the listener takes the key for the next song back.
+#[derive(Debug, Clone, Copy)]
+enum TakenBack { ByKey, InTheQueue }
+
+fn in_queue(player: &mut chiltuipa::player::FacadeEngine, name: &str) -> Vec<String> {
+    queue(player.api()).into_iter().filter(|path| path.ends_with(name)).collect()
+}
+
+/// Presses the key while the first song plays, waits for the moment and takes the key back. The song begins again and is still
+/// heard when the key would long have brought the next one (after ten seconds), and nothing the key began is in the queue.
+fn press_and_take_back(player: &mut chiltuipa::player::FacadeEngine, how: TakenBack, moment: &str, mut is_there: impl FnMut(&mut chiltuipa::player::FacadeEngine) -> bool) {
+    player_until(player, "two seconds of the song", |player| now_heard(player).is_some_and(|(title, place)| title == "a" && place > 2.0));
+    let pressed = Instant::now();
+    player.player(PlayerCmd::Next).unwrap();
+    player_until(player, moment, |player| {
+        assert!(now_heard(player).is_none_or(|(title, _)| title == "a"), "the next song came before: {moment}");
+        is_there(player)
+    });
+    match how {
+        TakenBack::ByKey => player.player(PlayerCmd::Previous).unwrap(),
+        TakenBack::InTheQueue => {
+            let at = player.observe().current.unwrap();
+            player.queue(QueueCmd::PlayIndex(at)).unwrap();
+        }
+    }
+    player_until(player, "the song from its start", |player| now_heard(player).is_some_and(|(title, place)| title == "a" && place < 1.5));
+    let mut last = 0.0;
+    player_until(player, "the song long after the key", |player| {
+        if let Some((title, place)) = now_heard(player) {
+            assert!(title == "a" && place >= last - 0.2, "{moment}, {how:?}: {title} at {place} after {last}, {:?} after the key", pressed.elapsed());
+            last = place;
+        }
+        pressed.elapsed() > Duration::from_secs(13)
+    });
+    assert!(last > 8.0, "{moment}, {how:?}: only at {last}");
+    assert_eq!(in_queue(player, "fade.wav"), [""; 0], "{moment}, {how:?}");
+    assert_eq!(player.observe().queue.len(), 3, "{moment}, {how:?}");
+}
+
+/// Back undoes the key for the next song: while the change is written, and when it is in the queue and waits for its moment.
+#[test]
+fn the_back_key_takes_the_change_back_that_the_key_for_the_next_song_asked_for() {
+    let room = room("press-back");
+    let [_, b, c] = songs(&room);
+    let all = [song(&room.dir, "a.flac", 40.0, 220.0, 0.5), b, c];
+    let mut player = mixing_player(&all);
+    let ready = |player: &mut chiltuipa::player::FacadeEngine| player.observe().sound.dj.title == "b.flac" && in_queue(player, "song.wav").len() == 1;
+    player_until(&mut player, "the second song is ready", ready);
+    let pressed = Instant::now();
+    press_and_take_back(&mut player, TakenBack::ByKey, "the change is written", |_| pressed.elapsed() > Duration::from_millis(50));
+    player_until(&mut player, "the second song is ready again", ready);
+    let before = in_queue(&mut player, "song.wav");
+    press_and_take_back(&mut player, TakenBack::ByKey, "the change waits in the queue", |player| in_queue(player, "song.wav").iter().any(|file| !before.contains(file)));
+    player.api().stop();
+    drop(player);
+    no_files_left();
+}
+
+/// The same with the short fade: when it waits in the queue, and while it sounds.
+#[test]
+fn the_back_key_takes_the_fade_back_that_the_key_for_the_next_song_began() {
+    let room = room("press-fade-back");
+    let [_, b, c] = songs(&room);
+    let all = [song(&room.dir, "a.flac", 40.0, 220.0, 0.5), b.replace("b.flac", "broken.flac"), c];
+    std::fs::write(&all[1], b"fLaC and no more").unwrap();
+    let mut player = mixing_player(&all);
+    press_and_take_back(&mut player, TakenBack::ByKey, "the fade waits in the queue", |player| !in_queue(player, "fade.wav").is_empty());
+    for how in [TakenBack::ByKey, TakenBack::InTheQueue] {
+        press_and_take_back(&mut player, how, "the fade sounds", |player| player.api().now_playing().path.ends_with("fade.wav") && now_heard(player).is_some());
+    }
+    assert_eq!(queue(player.api()), all);
+    player.api().stop();
+    drop(player);
     no_files_left();
 }
 
