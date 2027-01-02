@@ -191,7 +191,7 @@ fn a_playlist_of_a_server_is_deleted_there_after_a_question_that_names_the_serve
     assert_eq!(server.asked(), ["pl1"]);
     assert!(app.api.playlist(id).is_none());
     let screen = settle(&mut app, 100, 30);
-    assert!(screen.contains("Playlists") && !screen.contains("That playlist is gone") && !screen.contains("First Song"), "the page of the playlist is left\n{screen}");
+    assert!(screen.contains("No playlists yet") && !screen.contains("That playlist is gone") && !screen.contains("First Song"), "the page of the playlist is left\n{screen}");
 }
 
 #[test]
