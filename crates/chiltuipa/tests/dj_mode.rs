@@ -8,7 +8,7 @@ use chilpa_api::Chilpa;
 use chilpa_chiltuipa_dj_stream::set::{Entry, Made, Models, Playing, SetMaker, Sound, Wish};
 use chilpa_chiltuipa_dj_stream::SampleOut;
 use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd, QueueCmd};
-use chiltuipa::dj::Dj;
+use chiltuipa::dj::{Dj, Next};
 use common::Room;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::{Path, PathBuf};
@@ -874,6 +874,189 @@ fn the_back_key_begins_the_song_again_that_is_heard_out_of_the_next_ones_file() 
     });
     assert_eq!(player.api().now_playing().path, songs[1]);
     drop(player);
+    no_files_left();
+}
+
+/// What the key for the next song did, in a player with DJ mode.
+struct Pressed {
+    said: String,
+    /// The seconds from the key to the first sound of the next song.
+    waited: f64,
+}
+
+/// A player with these songs and DJ mode on.
+fn mixing_player(songs: &[String]) -> chiltuipa::player::FacadeEngine {
+    in_real_time();
+    let mut api = chiltuipa::services::new_facade();
+    play(&mut api, songs);
+    let mut player = chiltuipa::player::FacadeEngine::new(api);
+    player.player(PlayerCmd::Set { key: "dj".into(), value: "on".into() }).unwrap();
+    player
+}
+
+/// The song that is heard and the place in it, by its title. Nothing between two songs.
+fn now_heard(player: &mut chiltuipa::player::FacadeEngine) -> Option<(String, f64)> {
+    let seen = player.observe();
+    let sounds = player.api().now_playing().playing && !player.api().now_playing().loading;
+    seen.now_playing.filter(|_| sounds).map(|track| (track.title, seen.position_ms as f64 / 1000.0))
+}
+
+fn player_until(player: &mut chiltuipa::player::FacadeEngine, what: &str, mut done: impl FnMut(&mut chiltuipa::player::FacadeEngine) -> bool) {
+    let limit = Instant::now() + Duration::from_secs(60);
+    loop {
+        player.tick();
+        if done(player) { return; }
+        assert!(Instant::now() < limit, "never: {what}; {:?}", player.api().now_playing());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Presses the key so many times and waits for the song called `next`. The song before it must not begin again, and no other
+/// song may sound.
+fn press(player: &mut chiltuipa::player::FacadeEngine, times: usize, next: &str) -> Pressed {
+    let (title, mut last) = now_heard(player).unwrap();
+    let pressed = Instant::now();
+    let mut said = String::new();
+    for n in 0..times {
+        player.player(PlayerCmd::Next).unwrap();
+        if n == 0 { said = player.observe().sound.station_said.to_string(); }
+    }
+    player_until(player, next, |player| match now_heard(player) {
+        Some((now, _)) if now == next => true,
+        Some((now, place)) => {
+            assert!(now == title && place >= last - 0.2, "{now} at {place} after {title} at {last}");
+            last = place;
+            false
+        }
+        None => false,
+    });
+    let waited = pressed.elapsed().as_secs_f64();
+    println!("from the key to {next}: {waited:.2} s");
+    Pressed { said, waited }
+}
+
+fn into(title: &str) -> String { format!("The change into {title} comes in a few seconds.") }
+
+#[test]
+fn the_key_for_the_next_song_changes_into_it_and_again_during_that_change() {
+    let room = room("press");
+    let songs = songs(&room);
+    let mut player = mixing_player(&songs);
+    player_until(&mut player, "the second song is ready", |player| player.observe().sound.dj.title == "b.flac" && now_heard(player).is_some_and(|(_, place)| place > 1.0));
+    let first = press(&mut player, 1, "b.flac");
+    assert_eq!(first.said, into("b.flac"));
+    assert!(first.waited < 8.0, "{}", first.waited);
+    // A file that begins with the change, and not the song from its start.
+    assert!(player.api().now_playing().path.ends_with("song.wav"));
+    // The change is still under way.
+    let second = press(&mut player, 1, "c.flac");
+    assert_eq!(second.said, into("c.flac"));
+    assert!((0.5..9.0).contains(&second.waited), "{}", second.waited);
+    drop(player);
+    no_files_left();
+}
+
+#[test]
+fn the_key_pressed_twice_goes_over_at_once() {
+    let room = room("press-twice");
+    let songs = songs(&room);
+    let mut player = mixing_player(&songs);
+    player_until(&mut player, "the second song is ready", |player| player.observe().sound.dj.title == "b.flac" && now_heard(player).is_some_and(|(_, place)| place > 1.0));
+    let went = press(&mut player, 2, "b.flac");
+    assert!(went.waited < 1.5, "{}", went.waited);
+    // And later again: what the first press began is given up.
+    player_until(&mut player, "some of the second song", |player| now_heard(player).is_some_and(|(_, place)| place > 1.0));
+    player.player(PlayerCmd::Next).unwrap();
+    player.tick();
+    let went = press(&mut player, 1, "c.flac");
+    assert!(went.waited < 1.5, "{}", went.waited);
+    drop(player);
+    no_files_left();
+}
+
+/// Near its end a song is not left sooner: the change that is ready comes by itself, and every sample is the same as
+/// without the key.
+#[test]
+fn the_key_near_the_end_of_a_song_leaves_the_change_that_is_ready() {
+    let room = room("press-end");
+    let songs = songs(&room);
+    let wanted = set(&room, &songs);
+    let wanted = plain(&room, &[songs[0].clone(), file(&wanted[0].song.file), file(&wanted[1].song.file)]);
+    let _ = std::fs::remove_file(room.dir.join("chilpa-capture.raw"));
+    let mut player = mixing_player(&songs);
+    for (song, next) in [("a.flac", "b.flac"), ("b.flac", "c.flac")] {
+        player_until(&mut player, "the end comes near", |player| now_heard(player).is_some_and(|(title, place)| title == song && place > 9.5) && player.observe().sound.dj.title == next);
+        let went = press(&mut player, 1, next);
+        assert!(went.said == into(next) && went.waited < 6.0, "{} {}", went.said, went.waited);
+    }
+    player_until(&mut player, "the end", |player| !player.api().now_playing().playing);
+    drop(player);
+    same_sound(&heard(&room), &wanted);
+    no_files_left();
+}
+
+/// The next song cannot be read: what plays gets softer to silence, and then the player goes on as it does without DJ mode, to
+/// the song behind it.
+#[test]
+fn the_key_before_a_song_that_cannot_be_mixed_fades_over() {
+    let room = room("press-fade");
+    let [a, b, c] = songs(&room);
+    let all = [a, b.replace("b.flac", "broken.flac"), c];
+    std::fs::write(&all[1], b"fLaC and no more").unwrap();
+    let mut player = mixing_player(&all);
+    player_until(&mut player, "three seconds", |player| now_heard(player).is_some_and(|(_, place)| place > 3.0));
+    let pressed = Instant::now();
+    player.player(PlayerCmd::Next).unwrap();
+    assert_eq!(player.observe().sound.station_said.to_string(), into("broken.flac"));
+    let (mut fades, mut rows) = (false, 0);
+    player_until(&mut player, "the song behind it", |player| {
+        if player.api().now_playing().path.ends_with("fade.wav") {
+            fades = true;
+            let seen = player.observe();
+            (rows, _) = (rows.max(seen.queue.len()), assert_eq!(seen.now_playing.unwrap().title, "a.flac"));
+        }
+        now_heard(player).is_some_and(|(title, place)| title == "c.flac" && place > 1.0)
+    });
+    println!("from the key over the song that cannot be read to a second of the one behind it: {:.2} s", pressed.elapsed().as_secs_f64());
+    assert!(fades && rows == 3 && pressed.elapsed() < Duration::from_secs(8), "{fades} {rows} {:?}", pressed.elapsed());
+    assert_eq!(queue(player.api())[..2], all[..2]);
+    player.api().stop();
+    drop(player);
+    let (sound, last) = (heard(&room), songs_samples(&all[2]));
+    // Where the last song begins: its first samples, one behind the other.
+    let begins = sound.windows(2_000).position(|piece| *piece == last[..2_000]).expect("the last song from its first sample");
+    let loud = |piece: &[i32]| piece.iter().map(|s| s.abs()).max().unwrap_or(0);
+    assert!(loud(&sound[begins - 400..begins]) < 300, "the first song stops at once: {}", loud(&sound[begins - 400..begins]));
+    assert!(loud(&sound[begins - 3 * RATE as usize..begins - 2 * RATE as usize]) > 10_000);
+    no_files_left();
+}
+
+fn songs_samples(path: &str) -> Vec<i32> {
+    use chilpa_chiltuipa_dj_stream::{AudioSource, FileSource, ReadState};
+    let (mut source, mut all, mut buffer) = (FileSource::open(Path::new(path)).unwrap(), Vec::new(), vec![0.0; 8192]);
+    while let ReadState::Frames(n @ 1..) = source.read_frames(&mut buffer) { all.extend(buffer[..n * 2].chunks(2).map(|f| (f[0] * 32_768.0).round() as i32)); }
+    all
+}
+
+#[test]
+fn the_key_for_the_next_song_is_what_it_was_without_dj_mode() {
+    let room = room("press-off");
+    let songs = songs(&room);
+    in_real_time();
+    let (mut api, mut dj) = (chiltuipa::services::new_facade(), Dj::default());
+    api.use_output("file:capture", false);
+    play(&mut api, &songs);
+    until(&mut api, "half a second", |api| api.now_playing().seconds > 0.5);
+    assert_eq!(dj.press_next(&mut api), Next::Over);
+    dj.switch_on(&mut api).unwrap();
+    // Paused, no change would ever come.
+    until(&mut api, "the second song is ready", |api| { dj.tick(api); dj.is_in_queue() });
+    api.set_paused(true);
+    until(&mut api, "the pause", |api| api.now_playing().paused);
+    assert_eq!(dj.press_next(&mut api), Next::Over);
+    dj.leave(&mut api);
+    assert_eq!(queue(&mut api), songs);
+    api.stop();
     no_files_left();
 }
 

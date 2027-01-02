@@ -79,6 +79,9 @@ msgstr "これ以上遅くはできません。そこで曲が終わります。
 msgid "The change comes in a few seconds."
 msgstr "数秒後に切り替わります。"
 
+msgid "The change into {} comes in a few seconds."
+msgstr "数秒後に「{}」に切り替わります。"
+
 msgid "The ending of this song is played out first."
 msgstr "この曲の終わりを最後まで流してからつなぎます。"
 

@@ -79,6 +79,9 @@ msgstr "A passagem não pode vir mais tarde: a música termina ali."
 msgid "The change comes in a few seconds."
 msgstr "A passagem vem em alguns segundos."
 
+msgid "The change into {} comes in a few seconds."
+msgstr "A passagem para {} vem em alguns segundos."
+
 msgid "The ending of this song is played out first."
 msgstr "O final desta música toca inteiro primeiro."
 

@@ -1233,8 +1233,11 @@ impl Engine for FacadeEngine {
                 self.api.stop();
             }
             PlayerCmd::Next => {
-                if !self.step_station(1) && !self.dj.before_next(&mut self.api) {
-                    self.api.next_track();
+                if !self.step_station(1) {
+                    match self.dj.press_next(&mut self.api) {
+                        crate::dj::Next::Comes(said) => said.into_iter().for_each(|said| self.say(said)),
+                        crate::dj::Next::Over => self.api.next_track(),
+                    }
                 }
             }
             // The same key as a window of its own (`App::previous`): it restarts the track or goes back, as the setting says.

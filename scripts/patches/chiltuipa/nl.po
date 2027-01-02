@@ -79,6 +79,9 @@ msgstr "De overgang kan niet later komen: daar eindigt het nummer."
 msgid "The change comes in a few seconds."
 msgstr "De overgang komt over een paar seconden."
 
+msgid "The change into {} comes in a few seconds."
+msgstr "De overgang naar {} komt over een paar seconden."
+
 msgid "The ending of this song is played out first."
 msgstr "Het einde van dit nummer wordt eerst uitgespeeld."
 

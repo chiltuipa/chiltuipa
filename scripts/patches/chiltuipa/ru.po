@@ -79,6 +79,9 @@ msgstr "Переход не может быть позже: там песня к
 msgid "The change comes in a few seconds."
 msgstr "Переход будет через несколько секунд."
 
+msgid "The change into {} comes in a few seconds."
+msgstr "Переход к {} будет через несколько секунд."
+
 msgid "The ending of this song is played out first."
 msgstr "Сначала доигрывается концовка этой песни."
 

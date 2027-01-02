@@ -86,6 +86,9 @@ pub struct Part {
 }
 
 impl Part {
+    /// A file that is a song and nothing else.
+    pub fn whole(file: PathBuf, seconds: f64) -> Part { Part { file, seconds, lead: 0.0, from: 0.0, speeds: None } }
+
     /// The place in the song at this second of the file.
     pub fn place(&self, second: f64) -> f64 {
         let heard = (second - self.lead).max(0.0);
@@ -439,7 +442,7 @@ impl SetMaker {
         let sink = self.create(&file, files)?;
         let report = render_sheet_with_sources(&sheet, &options, Box::new(sink), &mut open)?;
         self.go_on()?;
-        add_tags(&file, &current.entry, self.reference)?;
+        add_tags(&file, &current.entry, Some(self.reference))?;
         Ok(Part { file, seconds: report.total_frames as f64 / rate, lead, from, speeds })
     }
 
@@ -462,7 +465,7 @@ impl SetMaker {
         }
         self.go_on()?;
         sink.finish()?;
-        add_tags(file, entry, self.reference)?;
+        add_tags(file, entry, Some(self.reference))?;
         Ok(frames)
     }
 }
@@ -520,6 +523,51 @@ impl AudioSource for PartSource {
             }
         }
     }
+}
+
+/// A song that is left before it is over, without a change.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Leaving {
+    pub entry: Entry,
+    /// The file that plays: the song itself or one of a set.
+    pub plays: PathBuf,
+    /// The second of that file at which the fade begins, and the place in the song that is heard there.
+    pub second: f64,
+    pub place: f64,
+    /// The loudness of the set, when it is known ([`Made::loudness`]).
+    pub loudness: Option<f64>,
+}
+
+/// Writes the next `seconds` of what plays, which get softer to silence, into `file`. Nothing has to be known about the song,
+/// and what is before the place is jumped over, so it is there soon in a long song too. After an error there is no file.
+pub fn fade_out(leaving: &Leaving, seconds: f64, sound: Sound, file: PathBuf) -> Result<Part> {
+    let rate = f64::from(sound.rate);
+    let mut deck = DeckReader::new(Box::new(FileSource::open(&leaving.plays)?), sound.rate, CHANNELS);
+    deck.skip_to((leaving.second.max(0.0) * rate) as u64);
+    let mut files = Unfinished::default();
+    let mut sink = WavSink::create_new(&file, sound.rate, CHANNELS, sound.sample)?;
+    files.0.push(file.clone());
+    let (whole, mut frames) = ((seconds * rate).round() as u64, 0);
+    let mut buffer = vec![0.0; 4096 * CHANNELS];
+    while frames < whole {
+        let want = (buffer.len() / CHANNELS).min(usize::try_from(whole - frames).unwrap_or(usize::MAX));
+        let Some(space) = buffer.get_mut(..want * CHANNELS) else { break };
+        let got = deck.pull_frames(space);
+        let Some(samples) = space.get_mut(..got * CHANNELS).filter(|samples| !samples.is_empty()) else { break };
+        for (n, frame) in samples.chunks_mut(CHANNELS).enumerate() {
+            let passed = (frames + n as u64) as f64 / whole as f64;
+            let gain = (1.0 + (passed * std::f64::consts::PI).cos()) / 2.0;
+            frame.iter_mut().for_each(|sample| *sample *= gain);
+        }
+        sink.write_samples(samples)?;
+        frames += got as u64;
+    }
+    // A song that ends here or cannot be read on would stop at once.
+    if frames < whole { return Err(Error::Decode(deck.failed().unwrap_or("the song ends there").to_string())); }
+    Box::new(sink).finish()?;
+    add_tags(&file, &leaving.entry, leaving.loudness)?;
+    files.0.clear();
+    Ok(Part { file, seconds: frames as f64 / rate, lead: 0.0, from: leaving.place, speeds: None })
 }
 
 fn planned(entry: &Entry, notes: &SongNotes) -> plan::Song {
@@ -590,15 +638,17 @@ fn tempo_step(a: f64, b: f64) -> f64 {
 
 /// Writes title, artist and album behind the sound, where players look for them in a WAV file, and a loudness that is
 /// the same in all files of a set, so that a player that evens out the loudness does not step where two files meet.
-fn add_tags(file: &Path, entry: &Entry, loudness: f64) -> Result<()> {
+fn add_tags(file: &Path, entry: &Entry, loudness: Option<f64>) -> Result<()> {
     let io = |e: std::io::Error| Error::Io(e.to_string());
-    let gain = format!("{:.2} dB", plan::LOUDNESS - loudness);
     let mut frames = Vec::new();
     for (name, text) in [(b"TIT2", &entry.title), (b"TPE1", &entry.artist), (b"TALB", &entry.album_title)] {
         if !text.is_empty() { frame(&mut frames, name, text); }
     }
-    for (name, value) in [("TRACK_GAIN", &gain), ("ALBUM_GAIN", &gain), ("TRACK_PEAK", &"1.000000".to_string()), ("ALBUM_PEAK", &"1.000000".to_string())] {
-        frame(&mut frames, b"TXXX", &format!("REPLAYGAIN_{name}\0{value}"));
+    if let Some(loudness) = loudness {
+        let gain = format!("{:.2} dB", plan::LOUDNESS - loudness);
+        for (name, value) in [("TRACK_GAIN", gain.as_str()), ("ALBUM_GAIN", gain.as_str()), ("TRACK_PEAK", "1.000000"), ("ALBUM_PEAK", "1.000000")] {
+            frame(&mut frames, b"TXXX", &format!("REPLAYGAIN_{name}\0{value}"));
+        }
     }
     let mut tag = b"ID3\x04\x00\x00".to_vec();
     tag.extend(seven_bits(frames.len()));
