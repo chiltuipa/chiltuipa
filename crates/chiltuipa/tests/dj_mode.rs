@@ -894,11 +894,12 @@ fn mixing_player(songs: &[String]) -> chiltuipa::player::FacadeEngine {
     player
 }
 
-/// The song that is heard and the place in it, by its title. Nothing between two songs.
+/// The song that is heard, by the name of its file, and the place in it. Nothing between two songs. Without tags the title is
+/// that name, which a list shows with its ending and the song that plays without.
 fn now_heard(player: &mut chiltuipa::player::FacadeEngine) -> Option<(String, f64)> {
     let seen = player.observe();
     let sounds = player.api().now_playing().playing && !player.api().now_playing().loading;
-    seen.now_playing.filter(|_| sounds).map(|track| (track.title, seen.position_ms as f64 / 1000.0))
+    seen.now_playing.filter(|_| sounds).map(|track| (track.title.trim_end_matches(".flac").to_string(), seen.position_ms as f64 / 1000.0))
 }
 
 fn player_until(player: &mut chiltuipa::player::FacadeEngine, what: &str, mut done: impl FnMut(&mut chiltuipa::player::FacadeEngine) -> bool) {
@@ -943,13 +944,13 @@ fn the_key_for_the_next_song_changes_into_it_and_again_during_that_change() {
     let songs = songs(&room);
     let mut player = mixing_player(&songs);
     player_until(&mut player, "the second song is ready", |player| player.observe().sound.dj.title == "b.flac" && now_heard(player).is_some_and(|(_, place)| place > 1.0));
-    let first = press(&mut player, 1, "b.flac");
+    let first = press(&mut player, 1, "b");
     assert_eq!(first.said, into("b.flac"));
     assert!(first.waited < 8.0, "{}", first.waited);
     // A file that begins with the change, and not the song from its start.
     assert!(player.api().now_playing().path.ends_with("song.wav"));
     // The change is still under way.
-    let second = press(&mut player, 1, "c.flac");
+    let second = press(&mut player, 1, "c");
     assert_eq!(second.said, into("c.flac"));
     assert!((0.5..9.0).contains(&second.waited), "{}", second.waited);
     drop(player);
@@ -962,13 +963,13 @@ fn the_key_pressed_twice_goes_over_at_once() {
     let songs = songs(&room);
     let mut player = mixing_player(&songs);
     player_until(&mut player, "the second song is ready", |player| player.observe().sound.dj.title == "b.flac" && now_heard(player).is_some_and(|(_, place)| place > 1.0));
-    let went = press(&mut player, 2, "b.flac");
+    let went = press(&mut player, 2, "b");
     assert!(went.waited < 1.5, "{}", went.waited);
     // And later again: what the first press began is given up.
     player_until(&mut player, "some of the second song", |player| now_heard(player).is_some_and(|(_, place)| place > 1.0));
     player.player(PlayerCmd::Next).unwrap();
     player.tick();
-    let went = press(&mut player, 1, "c.flac");
+    let went = press(&mut player, 1, "c");
     assert!(went.waited < 1.5, "{}", went.waited);
     drop(player);
     no_files_left();
@@ -984,10 +985,10 @@ fn the_key_near_the_end_of_a_song_leaves_the_change_that_is_ready() {
     let wanted = plain(&room, &[songs[0].clone(), file(&wanted[0].song.file), file(&wanted[1].song.file)]);
     let _ = std::fs::remove_file(room.dir.join("chilpa-capture.raw"));
     let mut player = mixing_player(&songs);
-    for (song, next) in [("a.flac", "b.flac"), ("b.flac", "c.flac")] {
-        player_until(&mut player, "the end comes near", |player| now_heard(player).is_some_and(|(title, place)| title == song && place > 9.5) && player.observe().sound.dj.title == next);
+    for (song, next) in [("a", "b"), ("b", "c")] {
+        player_until(&mut player, "the end comes near", |player| now_heard(player).is_some_and(|(title, place)| title == song && place > 9.5) && player.observe().sound.dj.title == format!("{next}.flac"));
         let went = press(&mut player, 1, next);
-        assert!(went.said == into(next) && went.waited < 6.0, "{} {}", went.said, went.waited);
+        assert!(went.said == into(&format!("{next}.flac")) && went.waited < 6.0, "{} {}", went.said, went.waited);
     }
     player_until(&mut player, "the end", |player| !player.api().now_playing().playing);
     drop(player);
@@ -1015,7 +1016,7 @@ fn the_key_before_a_song_that_cannot_be_mixed_fades_over() {
             let seen = player.observe();
             (rows, _) = (rows.max(seen.queue.len()), assert_eq!(seen.now_playing.unwrap().title, "a.flac"));
         }
-        now_heard(player).is_some_and(|(title, place)| title == "c.flac" && place > 1.0)
+        now_heard(player).is_some_and(|(title, place)| title == "c" && place > 1.0)
     });
     println!("from the key over the song that cannot be read to a second of the one behind it: {:.2} s", pressed.elapsed().as_secs_f64());
     assert!(fades && rows == 3 && pressed.elapsed() < Duration::from_secs(8), "{fades} {rows} {:?}", pressed.elapsed());
