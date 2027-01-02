@@ -15,7 +15,7 @@ pub enum Error {
     /// The time of the point with this number is no number, below 0 or not behind the one before it.
     Time(usize),
     /// The two lists of beats do not go together. [`crate::Speeds::beats`] needs as many of each and at least two,
-    /// [`crate::meet`] at least four that meet.
+    /// [`crate::meet()`] at least four that meet.
     Beats { heard: usize, song: usize },
     /// The song would have to be played at this speed to meet the other one: further from its own than [`MEET_MOST`].
     TempoApart(f64),

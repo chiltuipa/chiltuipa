@@ -190,7 +190,8 @@ fn beat_on_beat_the_drums_are_together() {
 #[test]
 fn beat_on_beat_with_live_drummers() {
     // Both are early and late by up to 4, 8, 12, 16 and 20 ms.
-    assert_eq!(together("live drummer", live), [3, 4]);
+    let refused: Vec<usize> = PAIRS.filter(|n| *n >= 3).collect();
+    assert_eq!(together("live drummer", live), refused);
 }
 
 #[test]
