@@ -239,7 +239,8 @@ fn a_server_found_by_its_name_opens_on_the_servers_page_and_escape_comes_back_to
     assert!(app.servers_page.is_none());
     let page = app.settings.as_ref().expect("the settings again");
     assert_eq!((page.query(), page.count(), page.current().unwrap().key.as_str()), ("cellar", 1, row.as_str()));
-    assert_eq!(page.current().unwrap().shown(), "Disabled");
+    // Chilpa switches it on a thread of its own; the row is read again every second until it says so.
+    common::wait(&mut app, "the row says that the server is off", |a| a.settings.as_ref().and_then(|p| p.current()).is_some_and(|e| e.shown() == "Disabled"));
     press(&mut app, KeyCode::Esc);
     press(&mut app, KeyCode::Esc);
     assert!(app.settings.is_none() && app.active_full_page().is_none());
