@@ -5,8 +5,8 @@
 //! it checks what a listener would mind. It uses no code and no figure of the parts that find beats, plan and mix,
 //! so a mistake of theirs is not repeated here. A mix sheet, if there is one, only says where to look.
 //!
-//! The limits were set with made-up music. Which of them are right for real songs is for people to say; the blind
-//! test in [`blind`] is there for that.
+//! The limits were set with made-up music. Which of them are right for real songs is for people to say: the blind
+//! test in [`blind`] asks them, and [`limits`] lays their answers beside the figures.
 #![forbid(unsafe_code)]
 
 pub mod blind;
@@ -15,9 +15,11 @@ mod drums;
 mod error;
 mod fft;
 mod heard;
+pub mod limits;
 mod notes;
 mod share;
 mod sheet;
+pub mod speech;
 mod take;
 mod track;
 mod voice;
@@ -84,7 +86,7 @@ pub struct Heading {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Verdict {
     pub heading: Heading,
-    /// One line for each check, in the order of [`Check::ALL`].
+    /// One line for each check, in the order of [`Check::ALL`], and [`Check::Understood`] when a recogniser listened.
     pub lines: Vec<Line>,
 }
 
@@ -123,7 +125,10 @@ struct Case<'a> {
 }
 
 /// Judges a change. It has to begin with the old song alone and to end with the new one alone, some seconds each.
-pub fn judge(change: &Take, old: &Take, new: &Take, hint: Option<Hint>) -> Result<Verdict> {
+pub fn judge(change: &Take, old: &Take, new: &Take, hint: Option<Hint>) -> Result<Verdict> { judge_with(change, old, new, hint, None) }
+
+/// The same, and a speech recogniser says whether a voice over the other song can be understood.
+pub fn judge_with(change: &Take, old: &Take, new: &Take, hint: Option<Hint>, recogniser: Option<&mut dyn speech::Recogniser>) -> Result<Verdict> {
     let fits = |what, take: &Take, (least, most): (f64, f64)| {
         let seconds = take.seconds();
         if (least..=most).contains(&seconds) { Ok(()) } else { Err(Error::Length { what, seconds, least, most }) }
@@ -168,7 +173,12 @@ pub fn judge(change: &Take, old: &Take, new: &Take, hint: Option<Hint>) -> Resul
     };
     let voices = [Voices::find(&songs[0].heard), Voices::find(&songs[1].heard)];
     let case = Case { change, heard, records: [old_record, new_record], songs, laid, voices, shares };
-    Ok(Verdict { heading, lines: checks::all(&case) })
+    let mut lines = checks::all(&case);
+    if let Some(recogniser) = recogniser {
+        let found = speech::lost(&case, recogniser)?;
+        lines.push(Line { check: Check::Understood, figure: found.map(|f| f.0), at: found.and_then(|f| f.1) });
+    }
+    Ok(Verdict { heading, lines })
 }
 
 /// Where the judge hears a voice on a record: the words, or what it takes for them.

@@ -7,8 +7,9 @@
 //! them are enough to see which lines are reached; the others are ignored there and run in `cargo test`.
 mod common;
 
+use chilpa_chiltuipa_dj_judge::speech::{Recogniser, Word};
 use chilpa_chiltuipa_dj_judge::{Check, Error, Hint, Take, Verdict};
-use common::{judge, ramp, take, Class, Ending, Gain, Map, Mix, Song, Voice, RATE};
+use common::{judge, judge_with, ramp, take, Class, Ending, Gain, Map, Mix, Song, Voice, RATE};
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -388,6 +389,65 @@ fn a_sudden_change_of_speed_under_a_voice_is_found() {
     };
     fails_only(&bend(4.0, 4.01), Check::SpeedUnderVoice);
     passes(&bend(1.0, 7.0));
+}
+
+/// A recogniser that knows what is said: in the change, and then on the record of the old song.
+struct Knows {
+    answers: Vec<Vec<Word>>,
+    asked: Vec<f64>,
+}
+
+impl Recogniser for Knows {
+    fn write_down(&mut self, sound: &Take) -> chilpa_chiltuipa_dj_judge::Result<Vec<Word>> {
+        self.asked.push(sound.seconds());
+        Ok(self.answers.remove(0))
+    }
+}
+
+#[test]
+fn a_voice_that_the_other_song_covers_is_found() {
+    let mut mix = good();
+    mix.old.voice = Some((Voice::Rap, OLD_FROM, 40.0, 0.12));
+    let change = take(mix.render());
+    let words: Vec<(f64, String)> = mix.old.words().into_iter().enumerate().map(|(n, w)| ((w.0 + w.1) / 2.0, format!("word{n}"))).collect();
+    let said = |time: &dyn Fn(f64) -> f64, heard: &dyn Fn(f64) -> bool| -> Vec<Word> {
+        let placed = words.iter().map(|(at, text)| Word { at: time(*at), text: text.clone() });
+        placed.filter(|w| w.at >= 0.0 && heard(w.at)).collect()
+    };
+    let ask = |heard: &dyn Fn(f64) -> bool| {
+        // The judge keeps 6 s of the record before the change, and no more.
+        let record = said(&|at| at - (OLD_FROM - 6.0), &|_| true);
+        let mut knows = Knows { answers: vec![said(&|at| mix.old_map.time(at), heard), record], asked: Vec::new() };
+        let verdict = judge_with(&change, &self::record(&mix.old), &self::record(&mix.new), &mut knows).unwrap();
+        // The new song has no voice, so nobody was asked about it.
+        assert!(knows.asked.len() == 2 && (knows.asked[0] - SECONDS).abs() < 0.01, "{:?}", knows.asked);
+        verdict
+    };
+    // Both are heard from about 10.5 s on. Then the new song is so loud that three seconds of words are gone.
+    let bad = ask(&|time| !(11.0..14.0).contains(&time));
+    fails_only(&bad, Check::Understood);
+    assert!((bad.line(Check::Understood).unwrap().at.unwrap() - 11.0).abs() < 1.0, "{bad}");
+    // Every third word is missed, and what is lost when the old song has nearly gone is no fault.
+    let third = |time: f64| time < 16.5 && words.iter().position(|(at, _)| (mix.old_map.time(*at) - time).abs() < 1e-6).is_none_or(|n| n % 3 != 0);
+    let inside = ask(&third);
+    passes(&inside);
+    assert!(figure(&inside, Check::Understood) > 0.0, "{inside}");
+}
+
+#[test]
+#[cfg_attr(coverage, ignore = "many times slower under coverage")]
+fn a_voice_far_under_the_other_song_is_not_forgotten() {
+    // The old song stays at half its loudness under a new one that is 14 dB louder than it is then.
+    let mut mix = good();
+    mix.old.voice = Some((Voice::Rap, OLD_FROM, 40.0, 0.12));
+    (mix.old.level, mix.new.level) = (0.3, 0.75);
+    mix.old_gain = Box::new(|t, _| (1.0 - 0.5 * ramp(t, BLEND.0, BLEND.0 + 1.0)) * (1.0 - ramp(t, BLEND.1, BLEND.1 + 1.0)));
+    mix.new_gain = Box::new(|t, _| ramp(t, BLEND.0, BLEND.0 + 1.0));
+    let record = mix.old.words().into_iter().map(|w| Word { at: (w.0 + w.1) / 2.0 - (OLD_FROM - 6.0), text: "word".into() }).filter(|w| w.at >= 0.0).collect();
+    // The recogniser hears nothing in the change.
+    let mut knows = Knows { answers: vec![Vec::new(), record], asked: Vec::new() };
+    let verdict = judge_with(&take(mix.render()), &self::record(&mix.old), &self::record(&mix.new), &mut knows).unwrap();
+    assert_eq!(figure(&verdict, Check::Understood), 1.0, "{verdict}");
 }
 
 #[test]

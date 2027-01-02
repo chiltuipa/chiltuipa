@@ -33,9 +33,13 @@ pub enum Check {
     Speed,
     /// The speed of a song changes at once while its voice is heard.
     SpeedUnderVoice,
+    /// A voice over the other song that a speech recogniser no longer understands. It is checked only when there is
+    /// a recogniser, so it is not in [`Check::ALL`].
+    Understood,
 }
 
 impl Check {
+    /// What is checked each time.
     pub const ALL: [Check; 13] = [
         Check::Hole, Check::Drop, Check::Loudness, Check::Clipping, Check::Click, Check::Drums, Check::Voices, Check::Word,
         Check::Bass, Check::Notes, Check::Fading, Check::Speed, Check::SpeedUnderVoice,
@@ -61,6 +65,7 @@ impl Check {
             Check::Fading => ("fading", "dB", "how far the old record is down by itself while it carries the sound"),
             Check::Speed => ("speed", "%", "how far a song is from its own speed; 10 with only drums counts as 5"),
             Check::SpeedUnderVoice => ("speed under voice", "%", "change of speed within about a second while the voice is heard"),
+            Check::Understood => ("understood", "of 1", "words lost under the other song, of six one after the other"),
         }
     }
 
@@ -85,6 +90,8 @@ impl Check {
             // 5 %, and what the measurement itself is off.
             Check::Speed => 5.3,
             Check::SpeedUnderVoice => 2.0,
+            // A first guess: a recogniser misses a word now and then by itself. To be set from judged examples.
+            Check::Understood => 0.5,
         }
     }
 
@@ -111,6 +118,8 @@ pub fn all(case: &Case) -> Vec<Line> {
             Check::Fading => fading(case),
             Check::Speed => speed(case),
             Check::SpeedUnderVoice => speed_under_voice(case),
+            // Asked for apart, as it needs a recogniser.
+            Check::Understood => None,
         };
         Line { check, figure: found.map(|f| f.0), at: found.and_then(|f| f.1) }
     };

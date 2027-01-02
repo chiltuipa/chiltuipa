@@ -15,6 +15,8 @@ pub enum Error {
     NotThere { song: &'static str, place: &'static str },
     /// A mix sheet that does not say where to look.
     Sheet(String),
+    /// The speech recogniser did not do its work, and why.
+    Speech(String),
 }
 
 impl fmt::Display for Error {
@@ -25,6 +27,7 @@ impl fmt::Display for Error {
             Error::Length { what, seconds, least, most } => write!(f, "{what} is {seconds:.1} s long, not between {least} and {most} s"),
             Error::NotThere { song, place } => write!(f, "the {song} song is not heard at the {place} of the change"),
             Error::Sheet(why) => write!(f, "the mix sheet does not help: {why}"),
+            Error::Speech(why) => write!(f, "the speech recogniser does not help: {why}"),
         }
     }
 }

@@ -45,21 +45,41 @@ fn a_change_is_judged_from_files() {
     let sheet = folder.join("sheet.json").to_str().unwrap().to_string();
     std::fs::write(&sheet, r#"{ "version": 1, "changes": [{ "leave": { "begin": 18.0, "end": 18.0 }, "enter": { "after": 0.0, "from": 8.0 } }] }"#).unwrap();
 
-    let out = run(&[&good, "--old", &old, "--new", &new, "--sheet", &sheet], "");
+    let out = run(&[&good, "--old", &old, "--new", &new, "--sheet", &sheet, "--words", "false", "--any"], "");
     let text = String::from_utf8(out.stdout).unwrap();
     assert_eq!(out.status.code(), Some(0), "{text}");
-    assert_eq!(text.lines().filter(|l| l.starts_with("ok  ")).count(), 13, "{text}");
+    // Nobody speaks over the other song, so the recogniser, which would fail, is not asked.
+    assert_eq!(text.lines().filter(|l| l.starts_with("ok  ")).count(), 14, "{text}");
+    assert!(text.lines().any(|l| l.starts_with("ok    understood") && l.contains(" - ")), "{text}");
 
     let out = run(&[&bad, "--old", &old, "--new", &new], "");
     let text = String::from_utf8(out.stdout).unwrap();
     assert_eq!(out.status.code(), Some(1), "{text}");
     assert!(text.lines().any(|l| l.starts_with("FAIL  hole")), "{text}");
+    assert_eq!(text.lines().filter(|l| l.starts_with("ok  ") || l.starts_with("FAIL  ")).count(), 13, "{text}");
+
+    // The same clips as a pair of the blind test, with an answer: ours has the hole.
+    let pair = |from: &str, to: &str| { std::fs::copy(from, folder.join(to)).unwrap(); };
+    for (from, to) in [(&bad, "a.ours.wav"), (&good, "a.plain.wav"), (&old, "a.old.wav"), (&new, "a.new.wav"), (&good, "b.ours.wav"), (&good, "b.plain.wav")] { pair(from, to); }
+    let answers = folder.join("blind.txt").to_str().unwrap().to_string();
+    let said = |name: &str| format!("pair\t{name}\tours\tbad\thurt\tplain\tgood\tfine\tbetter\tplain\n");
+    std::fs::write(&answers, format!("chiltuipa-dj-judge blind\t1\ndj\tno\nseed\t1\n{}{}", said("a"), said("b"))).unwrap();
+    let out = run(&["limits", folder.to_str().unwrap(), &answers], "");
+    let (text, told) = (String::from_utf8(out.stdout).unwrap(), String::from_utf8(out.stderr).unwrap());
+    assert_eq!(out.status.code(), Some(0), "{told}");
+    assert!(text.contains("hole: over the limit of 0.1 s are 1 of 1 disliked and 0 of 1 liked; too few"), "{text}");
+    assert!(text.lines().any(|l| l.starts_with("a\tours\t0.5")), "{text}");
+    // The second pair has no records beside it.
+    assert!(told.starts_with("b is left out: ") && told.contains("b.old.wav"), "{told}");
 
     let out = run(&[&good, "--old", &old], "");
     assert_eq!(out.status.code(), Some(2));
     let out = run(&[&good, "--old", &old, "--new", &new, "--change", "0"], "");
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8(out.stderr).unwrap().contains("--change needs --sheet"));
+    for words in [&["limits", "."][..], &["limits"], &[&good, "--old", &old, "--new", &new, "--words"]] {
+        assert_eq!(run(words, "").status.code(), Some(2), "{words:?}");
+    }
     let out = run(&[&sheet, "--old", &old, "--new", &new], "");
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8(out.stderr).unwrap().contains("not a WAV file"));
