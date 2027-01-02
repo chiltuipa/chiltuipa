@@ -14,15 +14,57 @@ const COLOURS: usize = 8;
 /// So that a rise counts in a quiet band as well: loudness is `ln(1 + LIFT * power / usual power)`.
 const LIFT: f64 = 100.0;
 
-/// Calls `each` with the power spectrum around every `1 / per_second` s, and returns the width of a frequency in Hz.
-fn frames(piece: &Piece, per_second: f64, window_seconds: f64, mut each: impl FnMut(&[f64], f64)) {
-    let mut fft = Fft::new(window_seconds * piece.rate);
-    let width = piece.rate / fft.len() as f64;
-    let mut power = Vec::new();
-    for k in 0..=(piece.seconds() * per_second) as usize {
-        fft.power(&piece.samples, (k as f64 * piece.rate / per_second).round() as usize, &mut power);
-        each(&power, width);
+/// Computes `each` for every frame in parallel across up to `threads` OS threads,
+/// returning one item per frame in exact index order (bit-for-bit deterministic).
+fn frames_map<T: Send>(
+    piece: &Piece<'_>,
+    per_second: f64,
+    window_seconds: f64,
+    threads: usize,
+    f: impl Fn(&[f64], f64) -> T + Sync,
+) -> Vec<T> {
+    let total = (piece.seconds() * per_second) as usize + 1;
+    let least = window_seconds * piece.rate;
+    let mut fft_probe = Fft::new(least);
+    let width = piece.rate / fft_probe.len() as f64;
+    let nthreads = threads.clamp(1, 16);
+    if nthreads <= 1 || total < 128 {
+        let mut power = Vec::new();
+        let mut out = Vec::with_capacity(total);
+        for k in 0..total {
+            fft_probe.power(piece.samples, (k as f64 * piece.rate / per_second).round() as usize, &mut power);
+            out.push(f(&power, width));
+        }
+        return out;
     }
+    let chunk = total.div_ceil(nthreads);
+    let samples = piece.samples;
+    let rate = piece.rate;
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..nthreads)
+            .filter_map(|t| {
+                let start = t * chunk;
+                if start >= total { return None; }
+                let end = (start + chunk).min(total);
+                let f = &f;
+                Some(scope.spawn(move || {
+                    let mut fft = Fft::new(least);
+                    let mut power = Vec::new();
+                    let mut part = Vec::with_capacity(end - start);
+                    for k in start..end {
+                        fft.power(samples, (k as f64 * rate / per_second).round() as usize, &mut power);
+                        part.push(f(&power, width));
+                    }
+                    part
+                }))
+            })
+            .collect();
+        let mut out = Vec::with_capacity(total);
+        for h in handles {
+            out.extend(h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)));
+        }
+        out
+    })
 }
 
 pub struct Onsets {
@@ -32,26 +74,32 @@ pub struct Onsets {
     pub bass: Vec<f64>,
 }
 
-pub fn onsets(piece: &Piece) -> Onsets {
+pub fn onsets(piece: &Piece<'_>, threads: usize) -> Onsets {
     let (low, high) = (40.0f64, (piece.rate / 2.0).min(16_000.0));
-    let mut bands: Vec<[f64; BANDS]> = Vec::new();
-    let mut bass = Vec::new();
-    let mut used = [false; BANDS];
-    frames(piece, FRAMES, 0.04, |power, width| {
+    let ln_ratio = (high / low).ln();
+    let rows = frames_map(piece, FRAMES, 0.04, threads, |power, width| {
         let (mut row, mut deep) = ([0.0; BANDS], 0.0f64);
-        for (i, p) in power.iter().enumerate() {
+        let mut used = [false; BANDS];
+        for (i, &p) in power.iter().enumerate() {
             let hz = i as f64 * width;
             if (30.0..150.0).contains(&hz) { deep += p; }
             if (low..high).contains(&hz) {
-                let band = ((hz / low).ln() / (high / low).ln() * BANDS as f64) as usize;
+                let band = ((hz / low).ln() / ln_ratio * BANDS as f64) as usize;
                 let band = band.min(BANDS - 1);
                 row[band] += p;
                 used[band] = true;
             }
         }
+        (row, deep, used)
+    });
+    let mut used = [false; BANDS];
+    let mut bands = Vec::with_capacity(rows.len());
+    let mut bass = Vec::with_capacity(rows.len());
+    for (row, deep, u) in rows {
+        for (dst, src) in used.iter_mut().zip(&u) { *dst |= *src; }
         bands.push(row);
         bass.push(deep);
-    });
+    }
     // In a narrow band at the bottom there may be no frequency at all.
     let count = used.iter().filter(|u| **u).count().max(1) as f64;
     let usual = (bands.iter().flatten().sum::<f64>() / bands.len() as f64 / count).max(1e-30);
@@ -92,12 +140,12 @@ pub struct Sound {
     colour: Vec<[f64; COLOURS]>,
 }
 
-pub fn sound(piece: &Piece) -> Sound {
+pub fn sound(piece: &Piece<'_>, threads: usize) -> Sound {
     let bright = (piece.rate / 2.0).min(12_000.0);
-    let (mut notes, mut colour, mut all) = (Vec::new(), Vec::new(), 0.0f64);
-    frames(piece, ROWS, 0.17, |power, width| {
-        let (mut note, mut row) = ([0.0; 12], [0.0; COLOURS]);
-        for (i, p) in power.iter().enumerate() {
+    let ln200 = 200f64.ln();
+    let rows = frames_map(piece, ROWS, 0.17, threads, |power, width| {
+        let (mut note, mut row, mut sum) = ([0.0; 12], [0.0; COLOURS], 0.0f64);
+        for (i, &p) in power.iter().enumerate() {
             let hz = i as f64 * width;
             if (110.0..=2000.0).contains(&hz) {
                 // 261.63 Hz is C.
@@ -105,14 +153,21 @@ pub fn sound(piece: &Piece) -> Sound {
                 note[semitone.rem_euclid(12) as usize] += p.sqrt();
             }
             if (60.0..bright).contains(&hz) {
-                let band = ((hz / 60.0).ln() / 200f64.ln() * COLOURS as f64) as usize;
+                let band = ((hz / 60.0).ln() / ln200 * COLOURS as f64) as usize;
                 row[band.min(COLOURS - 1)] += p;
             }
-            all += p;
+            sum += p;
         }
-        notes.push(note);
-        colour.push(row);
+        (note, row, sum)
     });
+    let mut notes = Vec::with_capacity(rows.len());
+    let mut colour = Vec::with_capacity(rows.len());
+    let mut all = 0.0f64;
+    for (n, c, s) in rows {
+        notes.push(n);
+        colour.push(c);
+        all += s;
+    }
     let usual = (all / notes.len() as f64).max(1e-30);
     for row in &mut colour { *row = row.map(|p| (LIFT * p / usual).ln_1p()); }
     Sound { notes, colour }

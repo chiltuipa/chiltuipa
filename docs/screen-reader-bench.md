@@ -24,7 +24,7 @@ It builds chiltuipa in the builder image from `packaging/containers/ci.Container
 
 The scenario "Sources in a search" (`sources.sh`, #244) runs only with `BENCH_SOURCES=1` (after the others) or `BENCH_SOURCES=only`: two source plugins answer a search, and with `:source icon`, `word` and `off` each row must name its source exactly once and nothing of a sign may be spoken. Chilpa runs plugins in a sandbox and never as root, so for this scenario the container runs as a plain user and may make namespaces. The image is tagged with the hash of the Containerfile, so a changed Containerfile builds a new image by itself.
 
-A check marked `BUG=#N` in `scenarios.sh` is a known bug that is expected to fail. If it starts to pass the run fails, so the marker is removed with the fix. Any other failure fails the run. One marker exists: `BUG=~#210` (the lyrics page sentence, "observed only": it may pass or fail by timing and never fails the run). Use `~` for a fault that comes and goes.
+A check marked `BUG=#N` in `scenarios.sh` is a known bug that is expected to fail. If it starts to pass the run fails, so the marker is removed with the fix. Any other failure fails the run. No marker exists today. `BUG=~#N` is for a fault that comes and goes ("observed only": it may pass or fail by timing and never fails the run).
 
 Two runs show that the checks still see something, and both must fail: `BENCH_READER=off tools/tests/screen_reader/run.sh` (chiltuipa without its screen reader mode) and `BENCH_CMD="sleep 9999" tools/tests/screen_reader/run.sh` (a program that shows nothing).
 

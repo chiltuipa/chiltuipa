@@ -361,9 +361,8 @@ command_line "loop off"; record ":loop off"
 spoken "letting the loop go is said" 'Loop off'
 command_line "lyrics"; record ":lyrics"
 spoken "our sentence for the lyrics page is spoken" 'No lyrics,? Notice,? This program does not ask Chilpa.s lyrics service'
-# Observed only, because it comes and goes: the terminal can hand Orca a new page in two pieces, and then its end is
-# read twice (#210). A plain marker would turn the runs red in which it is right.
-said_once "our sentence for the lyrics page is spoken exactly once" 'Lyrics, No lyrics' BUG=~#210
+# With and without the comma: the page has a gap there, and the sentence that stood under the player as well had a comma.
+said_once "our sentence for the lyrics page is spoken exactly once" 'Lyrics,? No lyrics'
 no_garbage "no drawing characters on the lyrics page"
 press j; record "j on the lyrics page"
 something_spoken "j on the lyrics page says something"

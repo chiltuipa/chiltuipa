@@ -30,6 +30,11 @@ impl LyricPage {
     pub(crate) fn is_title(&self, title: &str) -> bool {
         self.title == title
     }
+
+    /// Whether the page holds a sentence in place of words: none were found, the search runs or failed, nothing plays.
+    pub(crate) fn is_message(&self) -> bool {
+        self.page.status != Status::Found
+    }
 }
 
 fn same_words(was: &[chilpa_chiltuipa_lyricview::Line], now: &[chilpa_chiltuipa_lyricview::Line]) -> bool {

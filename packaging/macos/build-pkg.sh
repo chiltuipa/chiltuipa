@@ -108,6 +108,13 @@ if [ -d "$src/licenses" ] && [ ! -L "$src/licenses" ]; then
     find "$docdir/licenses" -type d -exec chmod 0755 {} +
     find "$docdir/licenses" -type f -exec chmod 0644 {} +
 fi
+if [ -d "$src/models" ] && [ ! -L "$src/models" ]; then
+    modelsdir="$root/share/chiltuipa/models"
+    mkdir -p "$modelsdir"
+    cp -R "$src/models/." "$modelsdir/"
+    find "$modelsdir" -type d -exec chmod 0755 {} +
+    find "$modelsdir" -type f -exec chmod 0644 {} +
+fi
 # Ensure every staged directory is world-traversable even under a restrictive caller umask.
 find "$root" -type d -exec chmod 0755 {} +
 
