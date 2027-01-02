@@ -5040,7 +5040,7 @@ msgid_plural "{} stars"
 msgstr[0] "별 {}개"
 
 msgid "{} takes at most {} songs at once"
-msgstr "{}에는 한 번에 최대 {}곡까지 추가할 수 있습니다"
+msgstr "{}에서는 한 번에 최대 {}곡까지 변경할 수 있습니다"
 
 msgid "{} takes no arguments."
 msgstr "{}에는 인자가 필요하지 않습니다."

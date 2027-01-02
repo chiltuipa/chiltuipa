@@ -2585,7 +2585,7 @@ msgid_plural "{} songs were taken out"
 msgstr[0] "{} 曲を外しました"
 
 msgid "{} takes at most {} songs at once"
-msgstr "{} に一度に追加できるのは {} 曲までです"
+msgstr "{} で一度に変更できるのは {} 曲までです"
 
 msgid "{} takes no arguments."
 msgstr "{} は引数を取りません。"

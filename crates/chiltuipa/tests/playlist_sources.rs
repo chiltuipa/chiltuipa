@@ -21,6 +21,12 @@ struct State {
     deleted: bool,
     /// The server answers that this user may not delete it.
     refuses: bool,
+    /// The server keeps its answer to `updatePlaylist` back.
+    holds: bool,
+    /// How many times it was asked to change the playlist.
+    updates: usize,
+    /// The name it was given last.
+    name: Option<String>,
     /// The ids it was asked to delete.
     asked: Vec<String>,
     ends: bool,
@@ -81,6 +87,16 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
     let path = first.split_whitespace().nth(1).unwrap_or("");
     let call = path.split("/rest/").nth(1).unwrap_or("").split(['.', '?']).next().unwrap_or("");
     let id = path.split(['?', '&']).find_map(|part| part.strip_prefix("id=")).unwrap_or("").to_string();
+    if call == "updatePlaylist" {
+        let mut now = state.lock().unwrap();
+        now.updates += 1;
+        now.name = path.split(['?', '&']).find_map(|part| part.strip_prefix("name=")).map(str::to_string).or(now.name.take());
+        while now.holds && !now.ends {
+            drop(now);
+            std::thread::sleep(Duration::from_millis(5));
+            now = state.lock().unwrap();
+        }
+    }
     let body = said(call, id, &mut state.lock().unwrap()).to_string();
     let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
 }
@@ -88,6 +104,7 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
 fn said(call: &str, id: String, state: &mut State) -> Value {
     let song = json!({"id": "tr1", "title": "First Song", "album": "First Record", "artist": "First Band", "albumId": "al1", "duration": 180, "track": 1, "suffix": "wav"});
     let record = json!({"id": "al1", "name": "First Record", "artist": "First Band", "songCount": 1, "duration": 180});
+    let name = state.name.as_deref().unwrap_or("Server Mix");
     let mut answer = json!({"status": "ok", "version": "1.16.1", "type": "navidrome", "serverVersion": "0.66.0"});
     let more = match call {
         "getOpenSubsonicExtensions" => json!({"openSubsonicExtensions": []}),
@@ -100,8 +117,8 @@ fn said(call: &str, id: String, state: &mut State) -> Value {
             json!({"album": album})
         }
         "getPlaylists" if state.deleted => json!({"playlists": {"playlist": []}}),
-        "getPlaylists" => json!({"playlists": {"playlist": [{"id": "pl1", "name": "Server Mix", "owner": "user", "songCount": 1}]}}),
-        "getPlaylist" => json!({"playlist": {"id": "pl1", "name": "Server Mix", "owner": "user", "entry": [song]}}),
+        "getPlaylists" => json!({"playlists": {"playlist": [{"id": "pl1", "name": name, "owner": "user", "songCount": 1}]}}),
+        "getPlaylist" => json!({"playlist": {"id": "pl1", "name": name, "owner": "user", "entry": [song]}}),
         "deletePlaylist" => {
             state.asked.push(id);
             if state.refuses {
@@ -210,8 +227,42 @@ fn a_server_that_refuses_keeps_the_playlist_and_nothing_says_deleted() {
         assert!(!app.notice.contains("Deleted"), "{}", app.notice);
         std::thread::sleep(Duration::from_millis(10));
     }
+    // The screen reader mode says the notice before the error: it must not stand at "Asked ...".
+    assert!(app.notice.contains("Shelf did not take the change to the playlist"), "{}", app.notice);
     assert_eq!(server.asked(), ["pl1"]);
     assert!(app.api.playlist(id).is_some());
+}
+
+#[test]
+fn a_second_change_is_not_called_sent_while_the_first_is_on_its_way() {
+    let _turn = turn();
+    let server = Server::start();
+    let (mut app, id) = with_server(&server);
+    server.state.lock().unwrap().holds = true;
+    on_list(&mut app, "Server Mix");
+    press(&mut app, ":playlist rename Renamed\n");
+    assert_eq!(app.notice, "Sent rename to Renamed to the server");
+    until(&mut app, "the first change at the server", |_| server.state.lock().unwrap().updates == 1);
+
+    const WHY: &str = "That playlist's server cannot take changes now";
+    app.notice.clear();
+    press(&mut app, ":playlist rename Third\n");
+    let screen = settle(&mut app, 100, 30);
+    assert!(screen.contains(WHY) && !screen.contains("Sent rename") && !app.notice.contains("Sent rename"), "{}\n{screen}", app.notice);
+    press(&mut app, "\u{1b}");
+
+    on_list(&mut app, "Server Mix");
+    press(&mut app, "D");
+    let screen = settle(&mut app, 100, 30);
+    assert!(screen.contains("Delete Server Mix on Shelf?"), "{screen}");
+    press(&mut app, "y");
+    assert_eq!(app.notice, WHY);
+
+    // The first one arrives, and only that one was sent.
+    server.state.lock().unwrap().holds = false;
+    until(&mut app, "the new name", |app| number(app, "Renamed") == Some(id));
+    assert!(server.asked().is_empty(), "the refused delete went out");
+    assert_eq!(server.state.lock().unwrap().updates, 1, "the refused rename went out");
 }
 
 #[cfg(target_os = "linux")]

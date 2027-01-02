@@ -178,8 +178,11 @@ impl App {
             return self.rename_at_plugin(&playlist, new_name);
         }
         let is_local = playlist.mixed;
+        if !is_local && super::change_pending(&mut self.api, id) {
+            return Err(self.api.t("That playlist's server cannot take changes now"));
+        }
         self.api.rename_playlist(id, new_name);
-        if !is_local && !super::change_sent(&mut self.api, id) && self.api.playlist(id).is_none_or(|p| p.name != new_name) {
+        if !is_local && !super::change_pending(&mut self.api, id) && self.api.playlist(id).is_none_or(|p| p.name != new_name) {
             // Beside a player this window has no connection to the server, and the player is not asked for this.
             return Err(if self.is_remote() { self.api.t("The player cannot do that yet") } else { self.refused_or(self.api.t("The playlist could not be renamed")) });
         }

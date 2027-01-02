@@ -1340,8 +1340,12 @@ impl Engine for FacadeEngine {
                 if list.mixed || !list.writable {
                     return Err(EngineError::Failed);
                 }
+                // Chilpa refuses it while an earlier change is on its way, which must not pass for this one.
+                if crate::app::change_pending(&mut self.api, playlist) {
+                    return Err(EngineError::Failed);
+                }
                 self.api.delete_playlist(playlist);
-                if !crate::app::change_sent(&mut self.api, playlist) && self.api.playlist(playlist).is_some() {
+                if !crate::app::change_pending(&mut self.api, playlist) && self.api.playlist(playlist).is_some() {
                     return Err(EngineError::Failed);
                 }
             }

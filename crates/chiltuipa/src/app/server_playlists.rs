@@ -52,8 +52,9 @@ pub(super) fn playlist_route(id: i64) -> Route {
     Route { screen: Screen::Playlist, id, key: String::new() }
 }
 
-/// Whether a change of this playlist of a server is on its way there: Chilpa's calls do not say whether they sent one.
-pub(crate) fn change_sent(api: &mut chilpa_api::Chilpa, id: i64) -> bool {
+/// Whether a change of this playlist of a server is on its way there. Chilpa's calls do not say whether they sent one, and
+/// refuse a second one meanwhile: look before the call too, or an earlier change is taken for the new one.
+pub(crate) fn change_pending(api: &mut chilpa_api::Chilpa, id: i64) -> bool {
     serde_json::from_str::<Value>(&api.server_playlist_json(id)).is_ok_and(|said| said["pending"] == true)
 }
 
@@ -267,13 +268,17 @@ impl App {
             }
             true
         } else {
+            if change_pending(&mut self.api, id) {
+                self.notice = self.api.t("That playlist's server cannot take changes now");
+                return;
+            }
             self.api.delete_playlist(id);
             if self.api.playlist(id).is_none() {
                 // Made here and never sent to the server: it is gone at once.
                 self.playlist_deleted(id, name);
                 return;
             }
-            change_sent(&mut self.api, id)
+            change_pending(&mut self.api, id)
         };
         if !sent {
             let still = self.api.tf("{} was not deleted; it is still there", "{} was not deleted; it is still there", 1, &[name]);
@@ -291,7 +296,24 @@ impl App {
         if why.is_empty() { other } else { why }
     }
 
-    /// Says when a playlist whose deletion was sent is gone, and leaves its page.
+    /// Why a deletion that was sent did not happen, once its server or plugin has answered so. Nothing while it is on
+    /// its way, and in a window of a player, which does not see the answer.
+    fn deletion_refused(&mut self, id: i64, name: &str) -> Option<String> {
+        let still = |app: &App| app.api.tf("{} was not deleted; it is still there", "{} was not deleted; it is still there", 1, &[name]);
+        if id > 0 {
+            return (!self.is_remote() && !change_pending(&mut self.api, id)).then(|| self.refused_or(still(self)));
+        }
+        let plugin = self.api.playlist(id)?.source;
+        let said: Value = serde_json::from_str(&self.api.playlist_write_state(&plugin)).ok()?;
+        // A deletion the plugin took leaves no error: the playlist goes when its list is read again.
+        if said["pending"] == true || said["request_id"] != format!("remove:{id}") || said["error"].is_null() {
+            return None;
+        }
+        let why = plain(said["error"].as_str().unwrap_or_default(), 200);
+        Some(if why.is_empty() { still(self) } else { why })
+    }
+
+    /// Says when a playlist whose deletion was sent is gone, and leaves its page; or why it was refused.
     pub(super) fn deletions_tick(&mut self, library_changed: bool) -> bool {
         const LOOK: Duration = Duration::from_secs(1);
         if self.deletions.sent.is_empty() || (!library_changed && self.deletions.looked.is_some_and(|at| at.elapsed() < LOOK)) {
@@ -309,6 +331,10 @@ impl App {
                     self.playlists_checked = None;
                     self.notice = self.api.tf("Deleted the playlist {}", "Deleted the playlist {}", 1, &[&name]);
                 }
+                changed = true;
+            } else if let Some(why) = self.deletion_refused(id, &name) {
+                // In the place of "Asked ...", which would hide the reason from the screen reader mode.
+                self.notice = why;
                 changed = true;
             } else if since.elapsed() < LOOKED_AFTER {
                 self.deletions.sent.push((id, name, since));

@@ -80,7 +80,7 @@ pub use focus::Focus;
 pub(crate) use mix_alike::names_in as similar_names_in;
 pub use pagemouse::{FullPage, ALL_PAGES, EXTRA_EVERYWHERE};
 pub use outputs::explain_cast_load_error;
-pub(crate) use server_playlists::change_sent;
+pub(crate) use server_playlists::change_pending;
 pub use servers::asked_to_sync;
 pub use tick::processing_words_of;
 pub use playback::Playback;
