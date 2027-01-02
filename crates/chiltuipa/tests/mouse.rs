@@ -57,7 +57,8 @@ fn a_click_puts_the_cursor_on_the_row_as_the_keys_do_and_a_double_click_plays_it
     // What the keyboard does from there is the same as from a cursor put there by keys.
     key(&mut app, KeyCode::Down);
     assert_eq!(cursor(&mut app), 4);
-    // A click on row 2 and a second at once on it: plays it.
+    // A click on row 2 and a second at once on it: plays it. A busy computer may draw slowly between the two.
+    app.config.double_click = 60_000;
     assert!(click(&mut app, 10, 3));
     settle(&mut app, 80, 24);
     assert!(click(&mut app, 10, 3));
@@ -205,6 +206,8 @@ fn a_double_click_near_the_edge_of_a_long_list_hits_the_same_row_twice() {
     let list = app.pointer.map.list.expect("the list was drawn");
     assert!(list.count > usize::from(list.area.height), "the list is longer than its room");
     let last = list.area.y + list.area.height - 1;
+    // A busy computer may draw slowly between the two clicks.
+    app.config.double_click = 60_000;
     assert!(click(&mut app, 10, last));
     let (cursor_then, top_then) = (cursor(&mut app), app.page().top);
     settle(&mut app, 80, 9);

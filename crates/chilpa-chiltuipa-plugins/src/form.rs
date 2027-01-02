@@ -702,7 +702,7 @@ impl FormState {
                         selected,
                         label: format!(
                             "{} ({}/{})",
-                            chilpa_i18n::t("Move up in Streaming"),
+                            chilpa_chiltuipa_lang::t("Move up in Streaming"),
                             item.sidebar_position.unwrap_or(0) + 1,
                             item.sidebar_count
                         ),
@@ -710,46 +710,46 @@ impl FormState {
                     }),
                     FormTarget::SidebarMove(_) => lines.push(FormLine::Button {
                         selected,
-                        label: chilpa_i18n::t("Move down in Streaming"),
+                        label: chilpa_chiltuipa_lang::t("Move down in Streaming"),
                         destructive: false,
                     }),
                     FormTarget::Tint => lines.push(FormLine::Toggle {
                         selected,
-                        label: chilpa_i18n::t("Apply system tint to the icon"),
+                        label: chilpa_chiltuipa_lang::t("Apply system tint to the icon"),
                         on: item.tint,
                     }),
                     FormTarget::IntegrateAlbums => lines.push(FormLine::Toggle {
                         selected,
-                        label: chilpa_i18n::t("Include source albums in Albums"),
+                        label: chilpa_chiltuipa_lang::t("Include source albums in Albums"),
                         on: item.integration.integrate_albums,
                     }),
                     FormTarget::IntegrateTracks => lines.push(FormLine::Toggle {
                         selected,
-                        label: chilpa_i18n::t("Show saved tracks in Tracks"),
+                        label: chilpa_chiltuipa_lang::t("Show saved tracks in Tracks"),
                         on: item.integration.integrate_tracks,
                     }),
                     FormTarget::IntegrateHome => lines.push(FormLine::Toggle {
                         selected,
-                        label: chilpa_i18n::t("Show source recommendations by default in Home"),
+                        label: chilpa_chiltuipa_lang::t("Show source recommendations by default in Home"),
                         on: item.integration.integrate_home,
                     }),
                     FormTarget::GenresMusicBrainz => lines.push(FormLine::Toggle {
                         selected,
-                        label: chilpa_i18n::t(
+                        label: chilpa_chiltuipa_lang::t(
                             "Fill missing genres from MusicBrainz (sends barcodes)",
                         ),
                         on: item.integration.genres_from_musicbrainz,
                     }),
                     FormTarget::ComposersMusicBrainz => lines.push(FormLine::Toggle {
                         selected,
-                        label: chilpa_i18n::t(
+                        label: chilpa_chiltuipa_lang::t(
                             "Fill missing composers from MusicBrainz (sends ISRCs)",
                         ),
                         on: item.integration.composers_from_musicbrainz,
                     }),
                     FormTarget::LibraryVisibility => lines.push(FormLine::Toggle {
                         selected,
-                        label: chilpa_i18n::t("Show imported albums and tracks"),
+                        label: chilpa_chiltuipa_lang::t("Show imported albums and tracks"),
                         on: item.library_visible,
                     }),
                     _ => {}
@@ -776,7 +776,7 @@ impl FormState {
             || self.loading
         {
             let label = if self.loading {
-                chilpa_i18n::t("Loading…")
+                chilpa_chiltuipa_lang::t("Loading…")
             } else {
                 self.doc.status.label.clone()
             };
@@ -798,7 +798,7 @@ impl FormState {
             lines.push(FormLine::Note(c.clone()));
         }
         if !self.doc.unsupported.is_empty() {
-            lines.push(FormLine::Note(chilpa_i18n::t(
+            lines.push(FormLine::Note(chilpa_chiltuipa_lang::t(
                 "Some controls in this plugin cannot be shown in the terminal.",
             )));
         }
@@ -862,7 +862,7 @@ impl FormState {
                 FormTarget::Link(li) => {
                     let link = &self.doc.links[*li];
                     let label = if link.label.is_empty() {
-                        chilpa_i18n::t("Open sign-in page")
+                        chilpa_chiltuipa_lang::t("Open sign-in page")
                     } else {
                         link.label.clone()
                     };
@@ -870,7 +870,7 @@ impl FormState {
                     if valid_web_url(&link.url) {
                         lines.push(FormLine::Url(link.url.clone()));
                         if is_ssh {
-                            lines.push(FormLine::Note(chilpa_i18n::t(
+                            lines.push(FormLine::Note(chilpa_chiltuipa_lang::t(
                                 "SSH session: copy the address above to open it in your browser.",
                             )));
                         }
@@ -887,37 +887,37 @@ impl FormState {
                 FormTarget::ExportFolder => {
                     let folder = item.map_or("", |i| i.export_folder.as_str());
                     let shown = if folder.is_empty() {
-                        chilpa_i18n::t("No download folder selected")
+                        chilpa_chiltuipa_lang::t("No download folder selected")
                     } else {
                         folder.to_string()
                     };
                     lines.push(FormLine::Button {
                         selected,
-                        label: format!("{}: {shown}", chilpa_i18n::t("Download folder")),
+                        label: format!("{}: {shown}", chilpa_chiltuipa_lang::t("Download folder")),
                         destructive: false,
                     });
                 }
                 FormTarget::DownloadAccess => {
                     let access = item.map_or("plugin", |i| i.download_access.as_str());
                     let word = match access {
-                        "settings" => chilpa_i18n::t("From settings menu"),
-                        "sidebar" => chilpa_i18n::t("From main sidebar"),
-                        _ => chilpa_i18n::t("From plugin"),
+                        "settings" => chilpa_chiltuipa_lang::t("From settings menu"),
+                        "sidebar" => chilpa_chiltuipa_lang::t("From main sidebar"),
+                        _ => chilpa_chiltuipa_lang::t("From plugin"),
                     };
                     lines.push(FormLine::Select {
                         selected,
-                        label: chilpa_i18n::t("Access to downloader"),
+                        label: chilpa_chiltuipa_lang::t("Access to downloader"),
                         choice: word,
                     });
                 }
                 FormTarget::GrantNetwork => lines.push(FormLine::Button {
                     selected,
-                    label: chilpa_i18n::t("Approve network permission"),
+                    label: chilpa_chiltuipa_lang::t("Approve network permission"),
                     destructive: false,
                 }),
                 FormTarget::RestartPlugin => lines.push(FormLine::Button {
                     selected,
-                    label: chilpa_i18n::t("Restart plugin"),
+                    label: chilpa_chiltuipa_lang::t("Restart plugin"),
                     destructive: false,
                 }),
                 _ => {}
@@ -955,15 +955,15 @@ impl FormState {
                 match &field.control {
                     FormControl::Secret { .. } => {
                         if self.clear_secrets.contains(&field.key) {
-                            Some(format!("{}, {}", field.label, chilpa_i18n::t("clear")))
+                            Some(format!("{}, {}", field.label, chilpa_chiltuipa_lang::t("clear")))
                         } else {
                             let count = self.secrets.get(&field.key).map_or(0, Secret::char_len);
-                            let said = chilpa_i18n::t_args(
+                            let said = chilpa_chiltuipa_lang::t_args(
                                 "{}, secret, {} characters",
                                 &[&field.label, &count.to_string()],
                             );
                             if count == 0 && !field.required {
-                                Some(format!("{said}. {}", chilpa_i18n::t("Delete clears the stored value")))
+                                Some(format!("{said}. {}", chilpa_chiltuipa_lang::t("Delete clears the stored value")))
                             } else {
                                 Some(said)
                             }
@@ -990,16 +990,16 @@ pub fn needs_second_confirmation(effect: DestructiveEffect) -> bool {
 /// Chilpa's destructive action confirmation message.
 pub fn destructive_message(effect: DestructiveEffect) -> String {
     match effect {
-        DestructiveEffect::Account => chilpa_i18n::t(
+        DestructiveEffect::Account => chilpa_chiltuipa_lang::t(
             "This removes the plugin's saved account session and account-related data from this device. You will need to sign in again.",
         ),
-        DestructiveEffect::Files => chilpa_i18n::t(
+        DestructiveEffect::Files => chilpa_chiltuipa_lang::t(
             "This permanently deletes files managed by the plugin. Review the affected files in the plugin's description.",
         ),
-        DestructiveEffect::Settings => chilpa_i18n::t(
+        DestructiveEffect::Settings => chilpa_chiltuipa_lang::t(
             "This replaces the plugin's saved settings. Review the affected settings before proceeding.",
         ),
-        DestructiveEffect::Cache => chilpa_i18n::t(
+        DestructiveEffect::Cache => chilpa_chiltuipa_lang::t(
             "This permanently clears cached plugin data. Content may need to be downloaded again.",
         ),
     }

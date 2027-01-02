@@ -70,7 +70,7 @@ Worst first:
 
 Each command was run on a clean checkout of this commit, in the builder image (`packaging/containers/ci.Containerfile`). `cargo test` needs the libraries of `.github/scripts/install-deps.sh`, `tmux` and `sqlite3`, and about 12 GB of memory to link the test programs (the link failed with 6 GB). The bench passed 178 checks with 1 known fault.
 
-    cargo test --locked                                                      # the suite of ci
+    cargo nextest run --locked --no-fail-fast && cargo test --locked --doc --no-fail-fast   # the suite of ci
     cargo test --locked --test sound_path --test library_safety -- --ignored --test-threads=1   # sound and library safety
     cargo test --locked -p chiltuipa --test deep_pure --test deep_app --test deep_cli   # odd input
     CHILTUIPA_MEMORY_GUARD=1 cargo test --locked --release -p chiltuipa --test memory_guard   # heap and growth guard

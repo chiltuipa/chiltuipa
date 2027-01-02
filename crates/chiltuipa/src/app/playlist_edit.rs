@@ -573,15 +573,15 @@ impl App {
         let wanted = if undo { edit.change.turned() } else { edit.change };
         let done = self.make_change(id, &wanted);
         let said = match (&wanted, &done) {
-            (Change::Rename { .. }, None) => self.api.t("The playlist could not be renamed"),
-            (_, None) => self.api.t("The playlist could not be changed"),
-            _ if undo => self.api.t("Undo"),
-            _ => self.api.t("Redo"),
+            (Change::Rename { .. }, None) => crate::lang::t("The playlist could not be renamed"),
+            (_, None) => crate::lang::t("The playlist could not be changed"),
+            _ if undo => crate::lang::t("Undo"),
+            _ => crate::lang::t("Redo"),
         };
         let said = match (&wanted, &done) {
             (Change::Insert(asked), Some(Change::Insert(added))) if added.len() < asked.len() => {
                 let left = asked.len() - added.len();
-                format!("{said}; {}", self.api.tf("{} song could not be put in", "{} songs could not be put in", left as i64, &strs(&counted(left, &[]))))
+                format!("{said}; {}", crate::lang::tf("{} song could not be put in", "{} songs could not be put in", left as i64, &strs(&counted(left, &[]))))
             }
             _ => said,
         };

@@ -80,9 +80,9 @@ impl App {
         self.marked = Marks::on(id, twice.into_iter().map(|(at, song)| (at, song.path)));
         self.reload_playlist_at(first);
         self.notice = if can_go {
-            self.api.tf("{} double is marked; d takes it out", "{} doubles are marked; d takes them out", count as i64, &strs(&counted(count, &[])))
+            crate::lang::tf("{} double is marked; d takes it out", "{} doubles are marked; d takes them out", count as i64, &strs(&counted(count, &[])))
         } else {
-            self.api.tf("{} double is marked", "{} doubles are marked", count as i64, &strs(&counted(count, &[])))
+            crate::lang::tf("{} double is marked", "{} doubles are marked", count as i64, &strs(&counted(count, &[])))
         };
     }
 
@@ -160,7 +160,7 @@ impl App {
             self.notice = self.api.t("No file of this playlist is gone");
             return;
         }
-        let title = self.api.tf("The file of {} song is gone", "The files of {} songs are gone", count as i64, &strs(&counted(count, &[])));
+        let title = crate::lang::tf("The file of {} song is gone", "The files of {} songs are gone", count as i64, &strs(&counted(count, &[])));
         let lines = gone
             .iter()
             .map(|(at, row)| {
@@ -172,7 +172,7 @@ impl App {
         let can_go = id >= 0 && self.song_order(id).0 == SongOrder::Own && self.api.playlist(id).is_some_and(|playlist| playlist.writable);
         if can_go {
             self.marked = Marks::on(id, gone.into_iter().map(|(at, row)| (at, row.path)));
-            self.notice = self.api.tf("{} song marked", "{} songs marked", count as i64, &strs(&counted(count, &[])));
+            self.notice = crate::lang::tf("{} song marked", "{} songs marked", count as i64, &strs(&counted(count, &[])));
         }
         self.sheet = Some(Sheet { title, lines, top: 0, mark: None });
     }
@@ -251,17 +251,17 @@ impl App {
         let (from, called) = match found.as_slice() {
             [one] => one.clone(),
             [] => {
-                self.notice = chilpa_i18n::t_args("The library has no other playlist named {}", &[name]);
+                self.notice = crate::lang::t_args("The library has no other playlist named {}", &[name]);
                 return;
             }
             _ => {
-                self.notice = chilpa_i18n::t_args("More than one playlist is named {}; rename one first", &[name]);
+                self.notice = crate::lang::t_args("More than one playlist is named {}; rename one first", &[name]);
                 return;
             }
         };
         let songs = self.songs_now(from);
         if songs.is_empty() {
-            self.notice = chilpa_i18n::t_args("The playlist {} is empty", &[called.as_str()]);
+            self.notice = crate::lang::t_args("The playlist {} is empty", &[called.as_str()]);
             return;
         }
         if !is_local {
@@ -282,10 +282,10 @@ impl App {
             let Some(added) = self.playlist_insert(id, new, true) else { return };
             count = added;
         }
-        let said = (count > 0).then(|| self.api.tf("Added {} song from {}", "Added {} songs from {}", count as i64, &strs(&counted(count, &[called.as_str()]))));
-        let known = (known > 0).then(|| self.api.tf("{} was already there", "{} were already there", known as i64, &strs(&counted(known, &[]))));
+        let said = (count > 0).then(|| crate::lang::tf("Added {} song from {}", "Added {} songs from {}", count as i64, &strs(&counted(count, &[called.as_str()]))));
+        let known = (known > 0).then(|| crate::lang::tf("{} was already there", "{} were already there", known as i64, &strs(&counted(known, &[]))));
         let left = asked.saturating_sub(count);
-        let lost = (left > 0).then(|| self.api.tf("{} song could not be put in", "{} songs could not be put in", left as i64, &strs(&counted(left, &[]))));
+        let lost = (left > 0).then(|| crate::lang::tf("{} song could not be put in", "{} songs could not be put in", left as i64, &strs(&counted(left, &[]))));
         self.notice = [said, known, lost].into_iter().flatten().collect::<Vec<_>>().join("; ");
     }
 
@@ -324,7 +324,7 @@ impl App {
                 self.api.delete_playlist(new);
                 self.api.t("The playlist could not be changed")
             } else {
-                chilpa_i18n::t_args("The playlist changed meanwhile, so the new playlist {} was kept; look through both", &[name.as_str()])
+                crate::lang::t_args("The playlist changed meanwhile, so the new playlist {} was kept; look through both", &[name.as_str()])
             };
             self.reload_playlist_at(first);
             return;
@@ -333,6 +333,6 @@ impl App {
         self.remember_change(id, done);
         self.marked = Marks::default();
         self.reload_playlist_at(first);
-        self.notice = self.api.tf("Moved {} song into the new playlist {}", "Moved {} songs into the new playlist {}", count as i64, &strs(&counted(count, &[name.as_str()])));
+        self.notice = crate::lang::tf("Moved {} song into the new playlist {}", "Moved {} songs into the new playlist {}", count as i64, &strs(&counted(count, &[name.as_str()])));
     }
 }

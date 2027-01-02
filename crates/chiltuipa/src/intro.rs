@@ -39,7 +39,7 @@ pub struct Release {
 }
 
 fn headline_050() -> String {
-    chilpa_i18n::t(":q closes the window, chiltuipa keeps running in the background. :qa ends it.")
+    crate::lang::t(":q closes the window, chiltuipa keeps running in the background. :qa ends it.")
 }
 
 /// All release intros, oldest first, newest last.
@@ -92,9 +92,9 @@ pub fn current_release(build_version: &str) -> CurrentRelease {
 pub fn line_for(version: &str, release: Option<&Release>) -> String {
     let headline = release.map(|r| (r.headline)()).unwrap_or_default();
     let head = if headline.is_empty() {
-        chilpa_i18n::t_args("New in {}", &[version])
+        crate::lang::t_args("New in {}", &[version])
     } else {
-        chilpa_i18n::t_args("New in {}: {}", &[version, &headline])
+        crate::lang::t_args("New in {}: {}", &[version, &headline])
     };
     format!("{head} · {CHANGES_URL}")
 }
