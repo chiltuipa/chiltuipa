@@ -48,6 +48,9 @@ fn moved(points: &[Point], by: f64) -> impl Iterator<Item = SpeedPoint> + '_ {
     points.iter().map(move |p| SpeedPoint { at: p.at + by, value: p.value })
 }
 
+/// The speeds of the song that comes in, from its first sample on.
+pub(crate) fn entering(change: &Change) -> Result<Speeds> { line(moved(&change.enter.speed, -change.enter.after)) }
+
 /// The speeds of the song that leaves, from where the change begins.
 fn leaving(held: f64, points: &[Point]) -> Result<Speeds> { line([SpeedPoint { at: 0.0, value: held }].into_iter().chain(moved(points, 0.0))) }
 
@@ -66,7 +69,7 @@ pub(crate) fn check_repeats(sheet: &MixSheet) -> Result<()> {
         if change.repeats.is_empty() || !moves(&before.enter.speed) { continue; }
         let enter = &before.enter;
         let over = change_seconds(sheet.changes[..n].last(), before)?;
-        let free = enter.from + line(moved(&enter.speed, -enter.after))?.song_at(over - enter.after) + SETTLED;
+        let free = enter.from + entering(before)?.song_at(over - enter.after) + SETTLED;
         if !own(kept(&enter.speed)) || change.repeats.iter().any(|r| r.from < free) {
             return Err(Error::Unsupported {
                 change: n + 1,
@@ -132,7 +135,7 @@ impl Pace {
         let held = before.map_or(1.0, |c| kept(&c.enter.speed));
         if let (true, Some(before)) = (enters, before) {
             let after = before.enter.after;
-            let speeds = line(moved(&before.enter.speed, -after))?;
+            let speeds = entering(before)?;
             if own(held) {
                 // Not before the change is over: until then the beats are held together.
                 let over = change_seconds(n.checked_sub(2).and_then(|i| sheet.changes.get(i)), before)? - after;

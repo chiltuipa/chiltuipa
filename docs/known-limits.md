@@ -29,7 +29,7 @@ What chiltuipa 0.5.1 cannot do or has not been tested on. Each line links the op
 
 ## DJ mode
 
-- Two songs are blended with their beats together only when their tempos are nearly the same, because no song is played faster or slower yet; others get another change ([#516](https://github.com/chiltuipa/chiltuipa/issues/516)). No voices or lines of one song are laid over another.
+- Two songs are blended with their beats together only when their tempos are at most 5 % apart (or one has about twice the tempo of the other) and both keep a steady beat; a drummer who moves gets another change ([#516](https://github.com/chiltuipa/chiltuipa/issues/516)). No voices or lines of one song are laid over another.
 - The first change after `:dj` is a plain join: the song that plays is not touched, and so not faded either.
 - Going to a place behind the point where the next song comes in leads to just before the change.
 - "Recently played" on Home and the play counts do not know a mixed song as the one of your library: it is written down by its title, artist and album only. Lyrics are not shown for it.

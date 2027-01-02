@@ -11,12 +11,14 @@ use crate::convert::{notes_to_plan, sheet_from_plan};
 use crate::echo::JOINT_MS;
 use crate::error::{Error, Result};
 use crate::look::{look_source, LookOptions};
+use crate::pace::entering;
 use crate::render::{render_sheet_with_sources, DeckReader, RenderOptions};
 use crate::source::{AudioFormat, AudioSource, FileSource, ReadState};
 use crate::wav::{SampleOut, StreamSink, WavSink};
 pub use chilpa_chiltuipa_beats::{Model as BeatsModel, THREAD as BEATS_THREAD};
 use chilpa_chiltuipa_dj::{Change, Kind, MixSheet, Song, SongNotes};
 use chilpa_chiltuipa_dj_plan as plan;
+use chilpa_chiltuipa_tempo::Speeds;
 pub use chilpa_chiltuipa_voices::Model as VoicesModel;
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -28,8 +30,6 @@ use std::sync::Arc;
 pub const LONGEST_SONG: f64 = 20.0 * 60.0;
 /// What is left of a song behind the change is not worth a file when it is shorter than this, in seconds.
 const SHORTEST_TAIL: f64 = 0.25;
-/// So far the beats of two songs may drift apart in a change before it is heard, in seconds.
-const DRIFT_MOST: f64 = 0.02;
 /// A beat is counted for the tempo when it is at least this certain.
 const SURE: f64 = 0.6;
 /// From so many sure beats on a song has a tempo.
@@ -76,15 +76,23 @@ pub struct Part {
     lead: f64,
     /// The place in the song that is heard then.
     from: f64,
+    /// How fast the song is played from there on; `None` when it has its own speed all the time. Where it has that again
+    /// the place is told up to about 35 ms off: the stretch ends where it is heard least.
+    speeds: Option<Speeds>,
 }
 
 impl Part {
     /// The place in the song at this second of the file.
-    pub fn place(&self, second: f64) -> f64 { self.from + (second - self.lead).max(0.0) }
+    pub fn place(&self, second: f64) -> f64 {
+        let heard = (second - self.lead).max(0.0);
+        self.from + self.speeds.as_ref().map_or(heard, |speeds| speeds.song_at(heard))
+    }
 
     /// The second of the file for a place in the song, or `None` when it is not in this file.
     pub fn second(&self, place: f64) -> Option<f64> {
-        let second = self.lead + place - self.from;
+        let passed = place - self.from;
+        // Before its first sound there is nothing of the song that could be faster.
+        let second = self.lead + self.speeds.as_ref().filter(|_| passed > 0.0).map_or(passed, |speeds| speeds.heard_at(passed));
         (place >= 0.0 && second < self.seconds).then_some(second.max(0.0))
     }
 }
@@ -261,13 +269,12 @@ impl SetMaker {
         self.written += 1;
         let (song_file, tail_file) = (self.dir.join(format!("{}-song.wav", self.written)), self.dir.join(format!("{}-tail.wav", self.written)));
         let mut files = Unfinished::default();
-        let (frames, lead, from) = self.write_song(&current, cut, &song_file, &mut files)?;
-        let song = Part { file: song_file, seconds: frames as f64 / rate, lead, from };
+        let song = self.write_song(&current, cut, song_file, &mut files)?;
         let tail = match cut {
             Some(cut) if current.length - cut as f64 / rate >= SHORTEST_TAIL => {
                 let source = self.part(&current.entry.file, cut, None)?;
                 let frames = self.write_plain(source, current.gain, &current.entry, &tail_file, &mut files)?;
-                Some(Part { file: tail_file, seconds: frames as f64 / rate, lead: 0.0, from: cut as f64 / rate })
+                Some(Part { file: tail_file, seconds: frames as f64 / rate, lead: 0.0, from: cut as f64 / rate, speeds: None })
             }
             _ => None,
         };
@@ -309,13 +316,16 @@ impl SetMaker {
         Ok(sink)
     }
 
-    /// Returns the frames, the second at which the song comes in and the place in it that is heard then.
-    fn write_song(&self, current: &Current, cut: Option<u64>, file: &Path, files: &mut Unfinished) -> Result<(u64, f64, f64)> {
+    /// The song up to the frame `cut`, with the change into it. What is faster or slower in the change has its own speed
+    /// again before the next one begins, so the file ends on that very sample.
+    fn write_song(&self, current: &Current, cut: Option<u64>, file: PathBuf, files: &mut Unfinished) -> Result<Part> {
+        let rate = f64::from(self.sound.rate);
         let Some(incoming) = &current.incoming else {
             let source = self.part(&current.entry.file, 0, cut)?;
-            return Ok((self.write_plain(source, current.gain, &current.entry, file, files)?, 0.0, 0.0));
+            let frames = self.write_plain(source, current.gain, &current.entry, &file, files)?;
+            return Ok(Part { file, seconds: frames as f64 / rate, lead: 0.0, from: 0.0, speeds: None });
         };
-        let before = incoming.cut as f64 / f64::from(self.sound.rate);
+        let before = incoming.cut as f64 / rate;
         let mut change = incoming.change.clone();
         change.leave.begin = (change.leave.begin - before).max(0.0);
         change.leave.end = (change.leave.end - before).max(change.leave.begin);
@@ -324,6 +334,7 @@ impl SetMaker {
             repeat.to -= before;
         }
         let (lead, from) = (change.leave.begin + change.enter.after, change.enter.from);
+        let speeds = if change.enter.speed.is_empty() { None } else { Some(entering(&change)?) };
         let song = |gain| Song { file: String::new(), duration: None, gain };
         let sheet = MixSheet::new(vec![song(incoming.old_gain), song(current.gain)], vec![change]);
         let options = RenderOptions { rate: Some(self.sound.rate), channels: Some(CHANNELS), base_dir: None };
@@ -331,11 +342,11 @@ impl SetMaker {
             0 => self.part(&incoming.old, incoming.cut, None),
             _ => self.part(&current.entry.file, 0, cut),
         };
-        let sink = self.create(file, files)?;
+        let sink = self.create(&file, files)?;
         let report = render_sheet_with_sources(&sheet, &options, Box::new(sink), &mut open)?;
         self.go_on()?;
-        add_tags(file, &current.entry, self.reference)?;
-        Ok((report.total_frames, lead, from))
+        add_tags(&file, &current.entry, self.reference)?;
+        Ok(Part { file, seconds: report.total_frames as f64 / rate, lead, from, speeds })
     }
 
     fn write_plain(&self, mut source: Box<dyn AudioSource>, gain: f64, entry: &Entry, file: &Path, files: &mut Unfinished) -> Result<u64> {
@@ -428,40 +439,19 @@ fn planned(entry: &Entry, notes: &SongNotes) -> plan::Song {
     }
 }
 
-/// The change out of the song at the desk into `next`, one that can be played without changing a speed.
+/// The change out of the song at the desk into `next`.
 fn leave(desk: &mut plan::Desk, next: plan::Song) -> Result<Change> {
     desk.queue([next]);
-    let free = desk.playing().length;
-    for _ in 0..=plan::TRIES {
-        let Some(ready) = desk.ready() else { break };
-        let fault = if drift(&ready.change) > DRIFT_MOST { plan::Fault::DrumsApart } else { break };
-        if !desk.refuse(fault) { break; }
-    }
-    let Some(change) = desk.ready().map(|ready| at_own_speed(ready.change.clone())) else { return Err(Error::NoSongs) };
+    let Some(change) = desk.ready().map(|ready| ready.change.clone()) else { return Err(Error::NoSongs) };
+    as_planned(change, desk.playing().length)
+}
+
+/// A change of the planner as the mixer plays it, out of a song of `length` seconds.
+fn as_planned(change: plan::Change, length: f64) -> Result<Change> {
     let sheet = sheet_from_plan(&plan::MixSheet { songs: Vec::new(), changes: vec![change] });
     let Some(mut change) = sheet.changes.into_iter().next() else { return Err(Error::NoSongs) };
-    change.leave.end = change.leave.end.min(free);
+    change.leave.end = change.leave.end.min(length);
     Ok(change)
-}
-
-/// The change with both songs at their own speed: the files of a set tell the place in a song by that. When the beats would
-/// drift apart without another speed it is a fade.
-fn at_own_speed(mut change: plan::Change) -> plan::Change {
-    if drift(&change) > DRIFT_MOST {
-        change.kind = plan::Kind::Fade;
-        change.leave.gain = vec![plan::Point { at: change.leave.end - change.leave.begin, value: 0.0 }];
-        change.enter.gain.clear();
-        change.bass = None;
-        change.repeats.clear();
-    }
-    change.enter.speed.clear();
-    change
-}
-
-/// How far the beats are apart at the end of the change when nothing changes its speed.
-fn drift(change: &plan::Change) -> f64 {
-    let most = change.enter.speed.iter().map(|p| (p.value - 1.0).abs()).fold(0.0, f64::max);
-    most * (change.leave.end - change.leave.begin).max(0.0)
 }
 
 /// The first place of the old song that the change needs. What lies before a piece that is heard again is in its joints:
@@ -614,6 +604,19 @@ mod tests {
         assert_eq!(set.choose(&entry("a", Some((1, 1))), &[entry("b", Some((1, 2))), entry("c", None)]), 0);
     }
 
+    fn write(file: PathBuf, rate: u32, samples: &[f64]) -> PathBuf {
+        let mut sink = WavSink::create(&file, rate, CHANNELS, SampleOut::F32).unwrap();
+        sink.write_samples(samples).unwrap();
+        Box::new(sink).finish().unwrap();
+        file
+    }
+
+    fn read(file: &Path) -> Vec<f64> {
+        let (mut source, mut all, mut buffer) = (FileSource::open(file).unwrap(), Vec::new(), vec![0.0; 8192]);
+        while let ReadState::Frames(n @ 1..) = source.read_frames(&mut buffer) { all.extend_from_slice(&buffer[..n * CHANNELS]); }
+        all
+    }
+
     /// The new song's file begins in the old song, just before the piece that is heard again: it has to sound as if all
     /// of the old song were in it.
     #[test]
@@ -622,12 +625,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let tone = |name: &str, hz: f64| {
             let side = |n: usize| (n as f64 / 44_100.0 * hz * std::f64::consts::TAU).sin() * 0.3;
-            let samples: Vec<f64> = (0..6 * 44_100).flat_map(|n| [side(n); CHANNELS]).collect();
-            let file = dir.join(name);
-            let mut sink = WavSink::create(&file, 44_100, CHANNELS, SampleOut::F32).unwrap();
-            sink.write_samples(&samples).unwrap();
-            Box::new(sink).finish().unwrap();
-            file
+            write(dir.join(name), 44_100, &(0..6 * 44_100).flat_map(|n| [side(n); CHANNELS]).collect::<Vec<f64>>())
         };
         let (old, new) = (tone("old.wav", 220.0), tone("new.wav", 330.0));
         let change = Change {
@@ -644,13 +642,10 @@ mod tests {
             let desk = plan::Desk::new(planned(&song, &SongNotes::default()), []);
             let incoming = Some(Incoming { old: old.clone(), old_gain: 1.0, cut, change: change.clone() });
             let current = Current { entry: song, gain: 1.0, length: 6.0, desk, incoming };
-            let file = dir.join(name);
             let mut files = Unfinished::default();
-            set.write_song(&current, None, &file, &mut files).unwrap();
+            let part = set.write_song(&current, None, dir.join(name), &mut files).unwrap();
             files.0.clear();
-            let (mut source, mut all, mut buffer) = (FileSource::open(&file).unwrap(), Vec::new(), vec![0.0; 8192]);
-            while let ReadState::Frames(n @ 1..) = source.read_frames(&mut buffer) { all.extend_from_slice(&buffer[..n * CHANNELS]); }
-            all
+            read(&part.file)
         };
         let cut = (first_needed(&change) * 44_100.0).round() as u64;
         let (whole, short) = (made("whole.wav", 0), made("short.wav", cut));
@@ -661,24 +656,92 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    #[test]
-    fn beats_that_would_drift_apart_are_not_mixed() {
-        let change = |speed, end| plan::Change {
+    /// A bass handover out of a song of 120 beats a minute into one of 124, which comes in with its first sample and is
+    /// held on the beat for 8 s. Within 8 more it goes back to its own speed.
+    fn handover() -> plan::Change {
+        let p = |at: f64, value: f64| plan::Point { at, value };
+        plan::Change {
             kind: plan::Kind::BassHandover,
             reason: String::new(),
-            leave: plan::Leave { begin: 100.0, end, gain: Vec::new() },
-            enter: plan::Enter { after: 0.0, from: 0.0, gain: Vec::new(), speed: vec![plan::Point { at: 0.0, value: speed }] },
-            bass: Some(8.0),
+            leave: plan::Leave { begin: 10.0, end: 18.0, gain: vec![p(4.0, 0.75), p(8.0, 0.0)] },
+            enter: plan::Enter {
+                after: 0.0,
+                from: 0.0,
+                gain: vec![p(0.0, 0.4), p(4.0, 0.75), p(8.0, 1.0)],
+                speed: vec![p(0.0, 120.0 / 124.0), p(8.0, 120.0 / 124.0), p(16.0, 1.0)],
+            },
+            bass: Some(4.0),
             repeats: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_set_plays_the_speeds_of_the_planner() {
+        let change = as_planned(handover(), 17.5).unwrap();
+        let speeds: Vec<(f64, f64)> = change.enter.speed.iter().map(|p| (p.at, p.value)).collect();
+        assert_eq!(speeds, [(0.0, 120.0 / 124.0), (8.0, 120.0 / 124.0), (16.0, 1.0)]);
+        assert_eq!((change.kind, change.bass, change.leave.end), (Kind::BassHandover, Some(4.0), 17.5));
+    }
+
+    /// The old song has its drums on the left only and the new one on the right only, so each is found by itself in the
+    /// finished file.
+    #[test]
+    fn a_blend_in_a_set_holds_the_beats_together_and_ends_on_the_sample() {
+        const RATE: u32 = 8_000;
+        let rate = f64::from(RATE);
+        let dir = std::env::temp_dir().join(format!("chiltuipa-set-speed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let drums = |name: &str, side: usize, first: f64, beat: f64, seconds: usize| {
+            let sample = |n: usize| {
+                let at = n as f64 / rate - first;
+                let since = at.rem_euclid(beat);
+                if at < 0.0 { 0.0 } else { (since * 1_500.0 * std::f64::consts::TAU).sin() * (-since * 60.0).exp() * 0.5 }
+            };
+            let samples: Vec<f64> = (0..seconds * RATE as usize).flat_map(|n| [0, 1].map(|ch| if ch == side { sample(n) } else { 0.0 })).collect();
+            write(dir.join(name), RATE, &samples)
         };
-        assert!(drift(&change(1.001, 116.0)) < DRIFT_MOST);
-        assert!(drift(&change(1.01, 116.0)) > DRIFT_MOST);
-        // No song of a set is played faster or slower, whatever the planner wishes.
-        let (close, apart) = (at_own_speed(change(1.001, 116.0)), at_own_speed(change(1.01, 116.0)));
-        assert!(close.enter.speed.is_empty() && apart.enter.speed.is_empty());
-        assert_eq!((close.kind, apart.kind), (plan::Kind::BassHandover, plan::Kind::Fade));
-        assert_eq!(apart.leave.gain, [plan::Point { at: 16.0, value: 0.0 }]);
-        // In a fade the new song has its bass from its first sound on.
-        assert_eq!((close.bass, apart.bass), (Some(8.0), None));
+        // Both begin 50 ms before a beat, as it is heard.
+        let (first, beat) = (0.05 * 120.0 / 124.0, 60.0 / 124.0);
+        let (old, new) = (drums("old.wav", 0, 0.05, 0.5, 20), drums("new.wav", 1, first, beat, 42));
+        let set = SetMaker::new(dir.clone(), Sound { rate: RATE, sample: SampleOut::F32 }, Models::default(), Arc::default());
+        let song = Entry { file: new.clone(), ..Entry::default() };
+        let desk = plan::Desk::new(planned(&song, &SongNotes::default()), []);
+        let incoming = Some(Incoming { old, old_gain: 1.0, cut: 10 * u64::from(RATE), change: as_planned(handover(), 20.0).unwrap() });
+        let current = Current { entry: song, gain: 1.0, length: 42.0, desk, incoming };
+        let cut = 40 * RATE as usize;
+        let mut files = Unfinished::default();
+        let part = set.write_song(&current, Some(cut as u64), dir.join("made.wav"), &mut files).unwrap();
+        files.0.clear();
+
+        let (made, record) = (read(&part.file), read(&new));
+        // A hit: louder than 0.02 after 0.2 s without.
+        let hits = |side: usize| {
+            let (mut found, mut quiet) = (Vec::new(), 0.2);
+            for (n, frame) in made.as_chunks::<CHANNELS>().0.iter().enumerate() {
+                if frame[side].abs() <= 0.02 { quiet += 1.0 / rate; continue; }
+                if quiet >= 0.2 { found.push(n as f64 / rate); }
+                quiet = 0.0;
+            }
+            found
+        };
+        let (left, right) = (hits(0), hits(1));
+        // Sixteen beats, the last of them perhaps too soft to be found.
+        assert!((15..=16).contains(&left.len()), "{left:?}");
+        for hit in &left {
+            let apart = right.iter().map(|r| (r - hit).abs()).fold(f64::MAX, f64::min);
+            assert!(apart <= 0.015, "the drums are {apart} s apart at {hit}");
+        }
+        // The file ends with the samples of the record before the next change, and where it says that it does.
+        let (tail, end) = (5 * RATE as usize * CHANNELS, cut * CHANNELS);
+        assert!(made[made.len() - tail..] == record[end - tail..end], "the song does not come back to its own samples");
+        assert!((part.place(part.seconds) - 40.0).abs() < 0.04, "{part:?}");
+        // No hit is lost or doubled, and each is told as its place in the song.
+        assert_eq!(right.len(), ((40.0 - first) / beat).ceil() as usize);
+        for (n, second) in right.iter().enumerate() {
+            let place = first + n as f64 * beat;
+            assert!((part.place(*second) - place).abs() < 0.04, "{} is not {place}", part.place(*second));
+            assert!((part.place(part.second(place).unwrap()) - place).abs() < 1e-6, "{place}");
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
