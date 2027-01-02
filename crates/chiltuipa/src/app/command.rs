@@ -8,7 +8,6 @@
 
 use super::short_command::{self, Short};
 use super::{App, CommandLine, Sheet};
-use chilpa_api::Chilpa;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
 
@@ -39,27 +38,6 @@ pub const PAGES: &[NamedPage] = &[
 /// The command words that are this window's own.
 const OWN_COMMANDS: &[&str] = &["add ", "block genre ", "boss", "detach", "discover again", "discover off", "discover on", "headless", "icons", "icons off", "icons on", "infinite off", "infinite on", "infinite", "intro ", "intro", "keyline off", "keyline on", "language ", "lyrics follow", "lyrics reject", "lyrics source", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "playlist rename ", "q", "qa", "quit", "radio ", "restart", "skipsilent off", "skipsilent on", "sleep end", "source icon", "source off", "source word", "start albums", "start home", "stopafter off", "stopafter on", "stopafter", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme borland", "theme bunny", "theme chilpa", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme reload", "theme ribbon", "theme terminal", "theme turbo", "unblock genre "];
 
-/// The place of the desktop that this window does not keep: where the playing song was started from.
-const NOT_A_PLACE_HERE: &str = "go source";
-/// Chilpa offers this many words at most, the first ones in the alphabet.
-const OFFERED: usize = 20;
-
-/// What Chilpa offers for the typed text, without the place that is not here. In a full list that place has pushed
-/// one word out (`queue`, on the empty line): the next word in the alphabet comes back for it.
-fn chilpa_choices(api: &mut Chilpa, typed: &str) -> Vec<String> {
-    let mut ask = |text: &str| serde_json::from_str::<Vec<String>>(&api.command_complete_json(text)).unwrap_or_default();
-    let mut choices = ask(typed);
-    let given = choices.len();
-    choices.retain(|c| c != NOT_A_PLACE_HERE);
-    if given == OFFERED && choices.len() < given {
-        let last = choices.last().cloned().unwrap_or_default();
-        let first = last.chars().next().unwrap_or('a');
-        let next = (first..='z').find_map(|letter| ask(&letter.to_string()).into_iter().find(|c| *c > last && c != NOT_A_PLACE_HERE));
-        choices.extend(next);
-    }
-    choices
-}
-
 impl App {
     pub(super) fn open_command(&mut self, initial: &str) {
         let history: Vec<String> = serde_json::from_str(&self.api.command_history_json()).unwrap_or_default();
@@ -76,7 +54,7 @@ impl App {
         line.error.clear();
         line.hint.clear();
         line.choice = None;
-        let mut choices = chilpa_choices(&mut self.api, &line.text);
+        let mut choices = short_command::chilpa_choices(&mut self.api, &line.text);
         // The window's own words: Chilpa's :q closes a tab and :qa leaves.
         let typed = line.text.trim_start();
         choices.retain(|c| !matches!(c.trim(), "q" | "qa"));
