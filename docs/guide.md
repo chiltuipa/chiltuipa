@@ -851,9 +851,10 @@ Only Orca in one terminal (VTE) was tested; braille displays and other screen re
 
 ## DJ mode
 
-`:dj` turns DJ mode on and opens its page. The song that plays goes on untouched; the songs behind it in the queue are mixed into each other, each change chosen for its two songs: a blend with the beats together in which the bass changes over once, a clean cut, an echo and a drop, or the next song on the last hit. `:dj off`, or `o` on the page, turns it off: the song that plays goes on to its end, and then the songs that have not played yet follow in the order they had before, with the same samples as without DJ mode.
+`:dj` turns DJ mode on and opens its page. The song that plays goes on untouched; the songs behind it in the queue are mixed into each other, each change chosen for its two songs: a blend with the beats together in which the bass changes over once, also when one song is up to 5 % faster, a clean cut, an echo and a drop, or the next song on the last hit. `:dj off`, or `o` on the page, turns it off: the song that plays goes on to its end, and then the songs that have not played yet follow in the order they had before, with the same samples as without DJ mode.
 
 - **The order.** The next song is the one with the nearest tempo among the next eight, so the tempo moves in small steps. Songs of one album that stand one behind the other stay together and in their order, and are joined as on the record.
+- **The tempo.** For a blend the next song is played up to 5 % faster or slower, at its own pitch, so that its beats fall on those of the song before. When that one is gone it goes back to its own speed within 16 seconds, and from there on you hear its own samples, apart from the loudness. Half and double the tempo fit too.
 - **Plain where it is not sure.** When the beats of a song are not certain the change is a short fade or a plain join. A song it cannot read, one longer than 20 minutes, a song of a music server and a DSD file are played as they are, and the mix begins again behind them.
 - **Loudness.** The songs are made as loud as the one the set began with, and never louder than they are. An album keeps its own differences.
 - **The page.** `:dj` or `:go dj` shows what plays, what comes next, when the change comes, what it is and why it was chosen. Esc closes the page, and DJ mode goes on.
