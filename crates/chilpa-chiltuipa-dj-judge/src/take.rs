@@ -36,7 +36,7 @@ impl Take {
     pub(crate) fn mono(&self) -> Vec<f32> {
         let n = self.channels as f32;
         let mono: Vec<f32> = self.samples.chunks_exact(self.channels).map(|f| f.iter().sum::<f32>() / n).collect();
-        resample(&mono, f64::from(self.rate))
+        resample(&mono, f64::from(self.rate), RATE)
     }
 
     /// The power of each 10 ms, all channels together, in decibels of full scale.
@@ -58,13 +58,13 @@ pub(crate) const BLOCK: f64 = 0.01;
 /// Decibels of a power; nothing is lower than -120.
 pub(crate) fn decibels(power: f64) -> f64 { 10.0 * power.max(1e-12).log10() }
 
-/// Bends the samples to [`RATE`] with a windowed sinc.
-fn resample(samples: &[f32], rate: f64) -> Vec<f32> {
+/// Bends samples from one rate to another with a windowed sinc.
+pub(crate) fn resample(samples: &[f32], rate: f64, to: f64) -> Vec<f32> {
     const REACH: f64 = 12.0;
     const FINE: f64 = 256.0;
-    let step = rate / RATE;
+    let step = rate / to;
     // The kernel in units of its own zeros, from 0 to REACH.
-    let zeros = 0.94 * (RATE / rate).min(1.0);
+    let zeros = 0.94 * (to / rate).min(1.0);
     let kernel: Vec<f32> = (0..=(REACH * FINE) as usize + 1).map(|i| {
         let x = i as f64 / FINE * std::f64::consts::PI;
         let window = 0.5 + 0.5 * (x / REACH).cos();
