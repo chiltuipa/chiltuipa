@@ -36,9 +36,9 @@ pub fn draw(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) -> Rect {
         RadioMode::SearchResults { query, rows, cursor, top, busy } => {
             summary = query.summary();
             head = if summary.is_empty() {
-                chilpa_i18n::t_args(" Radio Browser ({})", &[&host])
+                crate::lang::t_args(" Radio Browser ({})", &[&host])
             } else {
-                chilpa_i18n::t_args(" Radio Browser ({}) · {}", &[&host, &summary])
+                crate::lang::t_args(" Radio Browser ({}) · {}", &[&host, &summary])
             };
             chilpa_chiltuipa_tui_radio::Mode::SearchResults { head: &head, rows, cursor: *cursor, top: *top, busy: *busy }
         }

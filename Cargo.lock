@@ -758,6 +758,11 @@ name = "chilpa-chiltuipa-beats"
 version = "0.1.0"
 dependencies = [
  "proptest",
+ "rayon",
+ "rten-gemm",
+ "rten-simd",
+ "rten-tensor",
+ "rten-vecmath",
  "sha2",
 ]
 
@@ -766,6 +771,15 @@ name = "chilpa-chiltuipa-copies"
 version = "0.1.0"
 dependencies = [
  "proptest",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-dj"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -785,6 +799,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-chiltuipa-dj-stream"
+version = "0.1.0"
+dependencies = [
+ "chilpa-chiltuipa-beats",
+ "chilpa-chiltuipa-dj",
+ "chilpa-chiltuipa-dj-plan",
+ "chilpa-chiltuipa-mixer",
+ "chilpa-chiltuipa-voices",
+ "proptest",
+ "same-file",
+ "symphonia",
+]
+
+[[package]]
 name = "chilpa-chiltuipa-home"
 version = "0.1.0"
 dependencies = [
@@ -795,15 +823,30 @@ dependencies = [
 name = "chilpa-chiltuipa-info"
 version = "0.1.0"
 dependencies = [
- "chilpa-i18n",
+ "chilpa-chiltuipa-lang",
  "serde_json",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-lang"
+version = "0.1.0"
+dependencies = [
+ "chilpa-i18n",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-lines"
+version = "0.1.0"
+dependencies = [
+ "chilpa-chiltuipa-beats",
+ "proptest",
 ]
 
 [[package]]
 name = "chilpa-chiltuipa-lyricview"
 version = "0.1.0"
 dependencies = [
- "chilpa-i18n",
+ "chilpa-chiltuipa-lang",
  "serde_json",
 ]
 
@@ -849,7 +892,7 @@ name = "chilpa-chiltuipa-outputs"
 version = "0.1.0"
 dependencies = [
  "chilpa-api",
- "chilpa-i18n",
+ "chilpa-chiltuipa-lang",
  "serde_json",
 ]
 
@@ -864,7 +907,7 @@ dependencies = [
 name = "chilpa-chiltuipa-plugins"
 version = "0.1.0"
 dependencies = [
- "chilpa-i18n",
+ "chilpa-chiltuipa-lang",
  "serde_json",
  "unicode-segmentation",
  "unicode-width",
@@ -875,8 +918,8 @@ dependencies = [
 name = "chilpa-chiltuipa-radio"
 version = "0.1.0"
 dependencies = [
+ "chilpa-chiltuipa-lang",
  "chilpa-chiltuipa-open",
- "chilpa-i18n",
  "chilpa-stream",
  "mp4-atom",
  "mpeg2ts-reader",
@@ -928,7 +971,7 @@ name = "chilpa-chiltuipa-serverlist"
 version = "0.1.0"
 dependencies = [
  "chilpa-api",
- "chilpa-i18n",
+ "chilpa-chiltuipa-lang",
  "serde_json",
 ]
 
@@ -937,7 +980,7 @@ name = "chilpa-chiltuipa-settings"
 version = "0.1.0"
 dependencies = [
  "chilpa-api",
- "chilpa-i18n",
+ "chilpa-chiltuipa-lang",
  "serde_json",
 ]
 
@@ -963,8 +1006,8 @@ dependencies = [
 name = "chilpa-chiltuipa-tui-outputs"
 version = "0.1.0"
 dependencies = [
+ "chilpa-chiltuipa-lang",
  "chilpa-chiltuipa-outputs",
- "chilpa-i18n",
  "crossterm",
  "ratatui",
  "unicode-width",
@@ -981,8 +1024,8 @@ dependencies = [
 name = "chilpa-chiltuipa-tui-plugins"
 version = "0.1.0"
 dependencies = [
+ "chilpa-chiltuipa-lang",
  "chilpa-chiltuipa-plugins",
- "chilpa-i18n",
  "crossterm",
  "ratatui",
 ]
@@ -991,8 +1034,8 @@ dependencies = [
 name = "chilpa-chiltuipa-tui-radio"
 version = "0.1.0"
 dependencies = [
+ "chilpa-chiltuipa-lang",
  "chilpa-chiltuipa-radio",
- "chilpa-i18n",
  "ratatui",
  "unicode-width",
 ]
@@ -1001,8 +1044,8 @@ dependencies = [
 name = "chilpa-chiltuipa-tui-serverlist"
 version = "0.1.0"
 dependencies = [
+ "chilpa-chiltuipa-lang",
  "chilpa-chiltuipa-serverlist",
- "chilpa-i18n",
  "crossterm",
  "ratatui",
  "unicode-width",
@@ -1514,6 +1557,7 @@ dependencies = [
  "chilpa-chiltuipa-copies",
  "chilpa-chiltuipa-home",
  "chilpa-chiltuipa-info",
+ "chilpa-chiltuipa-lang",
  "chilpa-chiltuipa-lyricview",
  "chilpa-chiltuipa-media",
  "chilpa-chiltuipa-mix",
@@ -1901,6 +1945,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "01a7799fd6b852db0e61728dde9a204c423b44d689dbd432522543614b490e78"
 dependencies = [
  "cfg-if",
+]
+
+[[package]]
+name = "crossbeam-deque"
+version = "0.8.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "622f3fc73690be383c7214310406f28a90e6edeadc3cea882f9d71e495b9711a"
+dependencies = [
+ "crossbeam-epoch",
+ "crossbeam-utils",
+]
+
+[[package]]
+name = "crossbeam-epoch"
+version = "0.9.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d"
+dependencies = [
+ "crossbeam-utils",
 ]
 
 [[package]]
@@ -4486,6 +4549,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "60a357793950651c4ed0f3f52338f53b2f809f32d83a07f72909fa13e4c6c1e3"
 
 [[package]]
+name = "rayon"
+version = "1.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fb39b166781f92d482534ef4b4b1b2568f42613b53e5b6c160e24cfbfa30926d"
+dependencies = [
+ "either",
+ "rayon-core",
+]
+
+[[package]]
+name = "rayon-core"
+version = "1.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91"
+dependencies = [
+ "crossbeam-deque",
+ "crossbeam-utils",
+]
+
+[[package]]
 name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4596,6 +4679,55 @@ checksum = "c51c9ae4df8a7fba42103df5c621fa3c37eccf3a3c650879e90fc48b11cc192c"
 dependencies = [
  "hashbrown 0.16.1",
  "thiserror 2.0.20",
+]
+
+[[package]]
+name = "rten-base"
+version = "0.24.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2738cf8bb4c27f828ac788d01ccf4e367e8e773cfec6851f81851b5211de6a79"
+dependencies = [
+ "rayon",
+]
+
+[[package]]
+name = "rten-gemm"
+version = "0.24.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "330a81a0ca209fb5ce21bd17efa0bd287d5881c6cebfbff0b21c4294a1a14a9e"
+dependencies = [
+ "rayon",
+ "rten-base",
+ "rten-simd",
+ "rten-tensor",
+]
+
+[[package]]
+name = "rten-simd"
+version = "0.24.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b19a0032dfcb70dd20960c1c51a37674b237586cbc1ce586f45b46605d108e82"
+
+[[package]]
+name = "rten-tensor"
+version = "0.24.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05dc744a270aa32d154f1a3df8e48740ccc1be9dfbcf23295ada66d83aa98de6"
+dependencies = [
+ "rayon",
+ "rten-base",
+ "smallvec",
+ "typeid",
+]
+
+[[package]]
+name = "rten-vecmath"
+version = "0.24.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9574ddebf5671bc08ceb76e2e1638fadc57fdeff318634eab2c29e9a803cff64"
+dependencies = [
+ "rten-base",
+ "rten-simd",
 ]
 
 [[package]]
@@ -5734,6 +5866,12 @@ name = "typed-path"
 version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8e28f89b80c87b8fb0cf04ab448d5dd0dd0ade2f8891bae878de66a75a28600e"
+
+[[package]]
+name = "typeid"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc7d623258602320d5c55d1bc22793b57daff0ec7efc270ea7d55ce1d5f5471c"
 
 [[package]]
 name = "typenum"

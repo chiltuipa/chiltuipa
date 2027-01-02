@@ -33,7 +33,7 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::NotAnObject => f.write_str(&chilpa_i18n::t("The answer about the track could not be read")),
+            Error::NotAnObject => f.write_str(&chilpa_chiltuipa_lang::t("The answer about the track could not be read")),
         }
     }
 }
@@ -79,7 +79,7 @@ fn text(v: &Value) -> String {
 
 fn pairs(v: &Value) -> Vec<Row> {
     v.as_array().into_iter().flatten()
-        .map(|f| (text(&f["label"]), text(&f["value"])))
+        .map(|f| (chilpa_chiltuipa_lang::translate(&text(&f["label"])), text(&f["value"])))
         .filter(|(k, v)| !k.is_empty() && !v.is_empty()).collect()
 }
 
@@ -103,7 +103,8 @@ pub fn parse(answer: &str) -> Result<Part> {
     let file = v["file"].as_object().map(|_| {
         let note = text(&v["file"]["note"]);
         let value = text(&v["file"]["value"]);
-        (text(&v["file"]["title"]), if note.is_empty() { value } else { format!("{note}: {value}") })
+        let shown = if note.is_empty() { value } else { format!("{}: {value}", chilpa_chiltuipa_lang::translate(&note)) };
+        (chilpa_chiltuipa_lang::translate(&text(&v["file"]["title"])), shown)
     }).filter(|(k, v)| !k.is_empty() && !v.is_empty());
     Ok(Part {
         title: text(&v["heading"]["title"]),
@@ -163,54 +164,54 @@ pub fn rows(track: &Part, album: &Part, path: &Path) -> Vec<Row> {
     let mut rows = Vec::new();
     let mut about: Vec<Row> = Vec::new();
     let said_album = if album.album.is_empty() { &track.album } else { &album.album };
-    for (what, said) in [(chilpa_i18n::t("Title"), &track.title), (chilpa_i18n::t("Artist"), &track.artist), (chilpa_i18n::t("Album"), said_album)] {
+    for (what, said) in [(chilpa_chiltuipa_lang::t("Title"), &track.title), (chilpa_chiltuipa_lang::t("Artist"), &track.artist), (chilpa_chiltuipa_lang::t("Album"), said_album)] {
         if !said.is_empty() {
             about.push((what, said.clone()));
         }
     }
     about.extend(track.facts.iter().cloned());
     about.extend(track.file.iter().cloned());
-    section(&mut rows, chilpa_i18n::t("Track"), about);
-    section(&mut rows, chilpa_i18n::t("Credits"), track.credits.clone());
-    section(&mut rows, chilpa_i18n::t("Quality"), track.quality.clone());
+    section(&mut rows, chilpa_chiltuipa_lang::t("Track"), about);
+    section(&mut rows, chilpa_chiltuipa_lang::t("Credits"), track.credits.clone());
+    section(&mut rows, chilpa_chiltuipa_lang::t("Quality"), track.quality.clone());
     let mut sig = Vec::new();
     for (what, said) in [
-        (chilpa_i18n::t("Source"), &path.source),
-        (chilpa_i18n::t("Output"), &path.output),
-        (chilpa_i18n::t("Verdict"), &path.status),
-        (chilpa_i18n::t("Summary"), &path.summary),
-        (chilpa_i18n::t("Processing"), &path.processing),
+        (chilpa_chiltuipa_lang::t("Source"), &path.source),
+        (chilpa_chiltuipa_lang::t("Output"), &path.output),
+        (chilpa_chiltuipa_lang::t("Verdict"), &path.status),
+        (chilpa_chiltuipa_lang::t("Summary"), &path.summary),
+        (chilpa_chiltuipa_lang::t("Processing"), &path.processing),
     ] {
         if !said.is_empty() {
             sig.push((what, said.clone()));
         }
     }
-    section(&mut rows, chilpa_i18n::t("Signal path"), sig);
+    section(&mut rows, chilpa_chiltuipa_lang::t("Signal path"), sig);
     let mut record = album.facts.clone();
     record.extend(album.quality.iter().cloned());
-    section(&mut rows, chilpa_i18n::t("Album"), record);
-    section(&mut rows, chilpa_i18n::t("Album credits"), album.credits.clone());
+    section(&mut rows, chilpa_chiltuipa_lang::t("Album"), record);
+    section(&mut rows, chilpa_chiltuipa_lang::t("Album credits"), album.credits.clone());
     if !album.description.is_empty() {
-        heading(&mut rows, chilpa_i18n::t("About the album"));
+        heading(&mut rows, chilpa_chiltuipa_lang::t("About the album"));
         rows.extend(album.description.lines().take(MAX_LINES).map(|l| (" ".to_string(), l.to_string())));
     }
     let mut origin: Vec<Row> = Vec::new();
     for part in [track, album] {
         if !part.origin.is_empty() && !origin.iter().any(|(_, o)| *o == part.origin) {
-            origin.push((chilpa_i18n::t("Source of the text"), part.origin.clone()));
+            origin.push((chilpa_chiltuipa_lang::t("Source of the text"), part.origin.clone()));
         }
         if !part.link.is_empty() {
-            origin.push((chilpa_i18n::t("Link"), part.link.clone()));
+            origin.push((chilpa_chiltuipa_lang::t("Link"), part.link.clone()));
         }
     }
-    section(&mut rows, chilpa_i18n::t("Where it comes from"), origin);
+    section(&mut rows, chilpa_chiltuipa_lang::t("Where it comes from"), origin);
     if track.loading || album.loading {
-        rows.push((" ".into(), chilpa_i18n::t("Fetching more about it from the internet…")));
+        rows.push((" ".into(), chilpa_chiltuipa_lang::t("Fetching more about it from the internet…")));
     } else if track.failed || album.failed {
-        rows.push((" ".into(), chilpa_i18n::t("More about it could not be fetched; this is what is on disk")));
+        rows.push((" ".into(), chilpa_chiltuipa_lang::t("More about it could not be fetched; this is what is on disk")));
     }
     if rows.is_empty() {
-        rows.push((" ".into(), chilpa_i18n::t("Nothing is known about it")));
+        rows.push((" ".into(), chilpa_chiltuipa_lang::t("Nothing is known about it")));
     }
     rows
 }

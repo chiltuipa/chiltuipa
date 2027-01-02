@@ -10,6 +10,53 @@
 use super::App;
 use chilpa_api::navigation::{Route, Screen};
 
+/// Whether `route` names a fixed built-in page rather than a library item (album, artist, folder, playlist).
+fn is_fixed_screen(route: &Route) -> bool {
+    match route.screen {
+        Screen::Home
+        | Screen::Library
+        | Screen::Artists
+        | Screen::Albums
+        | Screen::Tracks
+        | Screen::Settings
+        | Screen::DeviceSync
+        | Screen::LibraryFolders
+        | Screen::OfflineMusic
+        | Screen::ArtistScene
+        | Screen::PlaylistManager
+        | Screen::PlaylistImport
+        | Screen::ListenList
+        | Screen::Metadata
+        | Screen::FolderMetadata
+        | Screen::Stats
+        | Screen::Tags
+        | Screen::SlopLists
+        | Screen::Blacklist
+        | Screen::ListeningHistory
+        | Screen::ListeningRecap
+        | Screen::ListeningRanking => true,
+        Screen::Genres
+        | Screen::Labels
+        | Screen::Composers
+        | Screen::Compositions
+        | Screen::Periods
+        | Screen::Instruments
+        | Screen::Conductors
+        | Screen::Ensembles
+        | Screen::Soloists
+        | Screen::Folders => route.key.is_empty(),
+        Screen::Album
+        | Screen::Artist
+        | Screen::Playlist
+        | Screen::SmartPlaylist
+        | Screen::PluginDownloads
+        | Screen::OpenMedia
+        | Screen::Search
+        | Screen::Source
+        | Screen::SourceEntry => false,
+    }
+}
+
 impl App {
     /// The name of a tab as the tab row shows it, before it is cut to fit.
     pub fn tab_name(&mut self, route: &Route) -> String {
@@ -18,9 +65,10 @@ impl App {
             return format!("/ {}", route.key.split_once(' ').map_or(route.key.as_str(), |(_, text)| text));
         }
         if self.is_mix_route(route) {
-            return super::mix::NAME.to_string();
+            return crate::lang::translate(super::mix::NAME);
         }
-        self.api.tab_label(route).0
+        let label = self.api.tab_label(route).0;
+        if is_fixed_screen(route) { crate::lang::translate(&label) } else { label }
     }
 
     /// Says which tab is active now, in the screen reader mode: "Tab Artists, 3 of 4".
@@ -32,6 +80,6 @@ impl App {
         let at = self.tabs.active();
         let Some(route) = routes.get(at).cloned() else { return };
         let name = self.tab_name(&route);
-        self.notice = chilpa_i18n::t_args("Tab {}, {} of {}", &[&name, &(at + 1).to_string(), &routes.len().to_string()]);
+        self.notice = crate::lang::translate(&chilpa_i18n::t_args("Tab {}, {} of {}", &[&name, &(at + 1).to_string(), &routes.len().to_string()]));
     }
 }

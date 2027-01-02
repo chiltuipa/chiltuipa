@@ -143,7 +143,7 @@ impl App {
 
     /// The sentence for songs that were left out.
     pub(super) fn left_out(&self, songs: usize) -> String {
-        chilpa_i18n::tf("{} song by a banned artist left out (B on the artist or :strictban off ends the ban)", "{} songs by a banned artist left out (B on the artist or :strictban off ends the ban)", songs as i64, &[&songs.to_string()])
+        crate::lang::tf("{} song by a banned artist left out (B on the artist or :strictban off ends the ban)", "{} songs by a banned artist left out (B on the artist or :strictban off ends the ban)", songs as i64, &[&songs.to_string()])
     }
 
     /// The rows of these ids, in order; none for an id the library does not know.

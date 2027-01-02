@@ -180,7 +180,7 @@ impl App {
             return false;
         }
         page.wipe_secrets();
-        page.notice = chilpa_i18n::t("Typed too early: that was not used. Type it again.");
+        page.notice = crate::lang::t("Typed too early: that was not used. Type it again.");
         self.plugins_ahead = Some(Instant::now());
         true
     }
@@ -206,7 +206,7 @@ impl App {
         {
             if let Request::InstallLocal { path, permission_revision: None } = &request {
                 if file_url_of(path).is_none() {
-                    page.notice = chilpa_i18n::t("Choose a local ZIP file.");
+                    page.notice = crate::lang::t("Choose a local ZIP file.");
                     return;
                 }
                 page.begin_local_install();
@@ -286,7 +286,7 @@ impl App {
                         .plugin_center_command("install_local", &payload.to_string());
                     self.plugins_catalog.needed = true;
                 }
-                None => page.notice = chilpa_i18n::t("Choose a local ZIP file."),
+                None => page.notice = crate::lang::t("Choose a local ZIP file."),
             },
             Request::GrantNetwork { id } => {
                 self.api.plugin_center_command(
@@ -347,11 +347,11 @@ impl App {
                             .plugin_center_command("web_sign_in", &payload.to_string());
                     }
                 } else if ssh {
-                    page.notice = chilpa_i18n::t("SSH session: copy the address shown on the page to open it in your browser.");
+                    page.notice = crate::lang::t("SSH session: copy the address shown on the page to open it in your browser.");
                 } else {
                     match self.open_browser_url(&url) {
                         Ok(()) => {
-                            page.notice = chilpa_i18n::t(
+                            page.notice = crate::lang::t(
                                 "Opened sign-in address in browser. Complete sign-in there.",
                             )
                         }
@@ -360,7 +360,7 @@ impl App {
                 }
             }
             Request::CopyText(text) => {
-                page.notice = chilpa_i18n::t_args("Copy: {}", &[&text]);
+                page.notice = crate::lang::t_args("Copy: {}", &[&text]);
             }
             Request::DownloadAccess { id, value } => {
                 self.api.plugin_center_command(
@@ -373,7 +373,7 @@ impl App {
                     "export_folder",
                     &json!({"id": id, "path": uri}).to_string(),
                 ),
-                None => page.notice = chilpa_i18n::t("Choose a local folder."),
+                None => page.notice = crate::lang::t("Choose a local folder."),
             },
             Request::RestartPlugin(id) => {
                 self.api
@@ -448,7 +448,7 @@ impl App {
 
     pub(super) fn open_browser_url(&mut self, url: &str) -> Result<(), String> {
         if !chilpa_chiltuipa_plugins::read::valid_web_url(url) {
-            return Err(chilpa_i18n::t("Refused to open an invalid web address."));
+            return Err(crate::lang::t("Refused to open an invalid web address."));
         }
         self.open_with_system(url)
     }
@@ -456,7 +456,7 @@ impl App {
     /// Opens a folder of this computer in its file manager. The address comes from the facade, never from a tag or a server.
     pub(super) fn open_folder_url(&mut self, url: &str) -> Result<(), String> {
         if !url.starts_with("file:///") {
-            return Err(chilpa_i18n::t("Refused to open an invalid web address."));
+            return Err(crate::lang::t("Refused to open an invalid web address."));
         }
         self.open_with_system(url)
     }
@@ -467,7 +467,7 @@ impl App {
         }
         let opener = browser_opener(std::env::consts::OS, has_display()).filter(|_| !is_ssh());
         let Some((opener, args)) = opener else {
-            return Err(chilpa_i18n::t(
+            return Err(crate::lang::t(
                 "No local browser available. Copy the address shown on the page.",
             ));
         };
@@ -480,7 +480,7 @@ impl App {
             .spawn()
             .map(|_| ())
             .map_err(|_| {
-                chilpa_i18n::t(
+                crate::lang::t(
                     "Could not launch your web browser. Copy the address shown on the page.",
                 )
             })

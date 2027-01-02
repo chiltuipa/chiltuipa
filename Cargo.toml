@@ -32,10 +32,30 @@ ureq-proto = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086" }
 [profile.dev]
 debug = "line-tables-only"
 
-# The network of the beats is nearly all arithmetic: without optimisation its tests took two and a half
-# minutes on Linux and ran into the limit of 120 s for a test on Windows. The checks for overflow and the
-# debug assertions stay on.
+# The network of the beats is nearly all arithmetic, and its kernels live in the rten-* crates below:
+# without optimisation its tests took two and a half minutes on Linux and ran into the limit of 120 s
+# for a test on Windows. The checks for overflow and the debug assertions stay on.
+# scripts/patches/chilpa-chiltuipa-beats/cargo.toml carries the same lines into Chilpa's Cargo.toml.
 [profile.dev.package.chilpa-chiltuipa-beats]
+opt-level = 3
+
+[profile.dev.package.rten-base]
+opt-level = 3
+
+[profile.dev.package.rten-gemm]
+opt-level = 3
+
+[profile.dev.package.rten-simd]
+opt-level = 3
+
+[profile.dev.package.rten-tensor]
+opt-level = 3
+
+[profile.dev.package.rten-vecmath]
+opt-level = 3
+
+# The same for the network of the voices. Its time on 64-bit ARM is measured in a test as well.
+[profile.dev.package.chilpa-chiltuipa-voices]
 opt-level = 3
 
 # crossterm 0.29 reads a mouse report with `column - 1` on a u16: a report whose column or row is 0

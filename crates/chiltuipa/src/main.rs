@@ -120,7 +120,7 @@ fn options(args: &[std::ffi::OsString]) -> Result<Options, String> {
     }
     if !found.import.is_empty() {
         if found.play.is_some() || found.swarm.is_some() || found.radio.is_some() || !found.add.is_empty() {
-            return Err(chilpa_i18n::t("--import-playlist makes the playlists and leaves: give it no --add, --play, --swarm or --radio"));
+            return Err(chiltuipa::lang::t("--import-playlist makes the playlists and leaves: give it no --add, --play, --swarm or --radio"));
         }
         // What a shell made of *.m3u8 are more files.
         found.import.extend(words.drain(..).map(PathBuf::from));
@@ -194,7 +194,7 @@ fn main() {
         chiltuipa::shell::import_playlists(&options.import);
     }
     if !options.outputs && !(stdin().is_terminal() && stdout().is_terminal()) {
-        eprintln!("{}", chilpa_i18n::t("chiltuipa needs a terminal"));
+        eprintln!("{}", chiltuipa::lang::t("chiltuipa needs a terminal"));
         std::process::exit(2);
     }
     let config = chiltuipa::config::Config::load();
@@ -589,7 +589,7 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
                     }
                     // No music stops: only the reading ends with the window, and the line on the screen did not say so.
                     Err(_) if !plays_on => {
-                        leave_note = Some(chilpa_i18n::t("Your music server could not be read on in the background. The reading starts over next time."));
+                        leave_note = Some(chiltuipa::lang::t("Your music server could not be read on in the background. The reading starts over next time."));
                         break;
                     }
                     Err(why) => {
@@ -792,7 +792,7 @@ fn given(words: &[String]) -> Result<Option<chilpa_chiltuipa_open::Target>, Stri
 fn background(started: Instant) -> Result<Option<(chiltuipa::player::RemotePlayer, Vec<String>)>, String> {
     use chiltuipa::player::start::{paths, sentence, start_while, Limits, Outcome};
     chiltuipa::overlay::check_library(false)?;
-    let exe = std::env::current_exe().map_err(|why| chilpa_i18n::t_args("chiltuipa: {}", &[&why.to_string()]))?;
+    let exe = std::env::current_exe().map_err(|why| chiltuipa::lang::t_args("chiltuipa: {}", &[&why.to_string()]))?;
     let ours = chiltuipa::player::identity();
     // The window's own profile is made inside the start, after the player's welcome and before the first thread.
     let own = chiltuipa::player::library_version().unwrap_or(chiltuipa::overlay::SCHEMA_WE_NEED);
@@ -826,7 +826,7 @@ fn background(started: Instant) -> Result<Option<(chiltuipa::player::RemotePlaye
             print!("{}", chiltuipa::player::start::library_words(&other, own));
             let _ = stdout().flush();
             if !chiltuipa::player::start::confirm(&mut stdin().lock()) {
-                return Err(chilpa_i18n::t("The music was left alone; the library was not opened.").to_string());
+                return Err(chiltuipa::lang::t("The music was left alone; the library was not opened.").to_string());
             }
             chiltuipa::player::start::replace(&paths()?, &exe, &[], &ours.0, limits)
         }
@@ -901,10 +901,10 @@ fn leave_client(mut app: App, restore: Restore, looped: std::io::Result<()>) -> 
         match paths().map(|p| ensure_gone(&p, &chiltuipa::player::identity().0, Duration::from_secs(2), Duration::from_secs(5))) {
             Ok(Stopped::Nobody | Stopped::Gone) => {}
             Ok(Stopped::Terminated | Stopped::Killed) => {
-                let _ = writeln!(stdout(), "{}", chilpa_i18n::t("The music has stopped (the player did not answer and was ended)."));
+                let _ = writeln!(stdout(), "{}", chiltuipa::lang::t("The music has stopped (the player did not answer and was ended)."));
             }
             Ok(Stopped::Still | Stopped::Failed(_)) | Err(_) => {
-                let _ = writeln!(stdout(), "{}", chilpa_i18n::t("chiltuipa: the player did not end within 5 seconds."));
+                let _ = writeln!(stdout(), "{}", chiltuipa::lang::t("chiltuipa: the player did not end within 5 seconds."));
             }
         }
     } else if reading && !connecting {
@@ -933,13 +933,13 @@ fn end_player_first() {
     print!("{}", upgrade_words());
     let _ = stdout().flush();
     if !confirm(&mut stdin().lock()) {
-        println!("{}", chilpa_i18n::t("The music was left alone; the library was not changed."));
+        println!("{}", chiltuipa::lang::t("The music was left alone; the library was not changed."));
         std::process::exit(1);
     }
     match stop(&paths, &chiltuipa::player::identity().0, Duration::from_secs(8)) {
         Stopped::Nobody | Stopped::Gone | Stopped::Terminated | Stopped::Killed => {}
         Stopped::Still => {
-            println!("{}", chilpa_i18n::t("chiltuipa: the player did not end within 8 seconds; the library was not changed."));
+            println!("{}", chiltuipa::lang::t("chiltuipa: the player did not end within 8 seconds; the library was not changed."));
             std::process::exit(1);
         }
         Stopped::Failed(why) => {
@@ -959,10 +959,10 @@ fn stop_player() -> ! {
     });
     let (text, code) = match stop(&paths, &chiltuipa::player::identity().0, Duration::from_secs(5)) {
         Stopped::Nobody => (nothing_playing(), 0),
-        Stopped::Gone => (chilpa_i18n::t("The music has stopped."), 0),
-        Stopped::Terminated | Stopped::Killed => (chilpa_i18n::t("The music has stopped (the player did not answer and was ended)."), 0),
-        Stopped::Still => (chilpa_i18n::t("chiltuipa: the player did not end within 5 seconds."), 1),
-        Stopped::Failed(why) => (chilpa_i18n::t_args("chiltuipa: {}", &[&why.to_string()]), 1),
+        Stopped::Gone => (chiltuipa::lang::t("The music has stopped."), 0),
+        Stopped::Terminated | Stopped::Killed => (chiltuipa::lang::t("The music has stopped (the player did not answer and was ended)."), 0),
+        Stopped::Still => (chiltuipa::lang::t("chiltuipa: the player did not end within 5 seconds."), 1),
+        Stopped::Failed(why) => (chiltuipa::lang::t_args("chiltuipa: {}", &[&why.to_string()]), 1),
     };
     println!("{text}");
     std::process::exit(code)

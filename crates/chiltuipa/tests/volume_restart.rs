@@ -19,8 +19,13 @@ fn turn() -> (MutexGuard<'static, Folders>, ()) {
     let one = ONE.get_or_init(|| {
         let root = std::env::temp_dir().join(format!("chiltuipa-volume-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        common::register_root_cleanup(&root);
         for (name, folder) in [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache")] {
             std::env::set_var(name, root.join(folder));
+        }
+        for var in ["TMPDIR", "TMP", "TEMP"] {
+            std::env::set_var(var, &root);
         }
         std::env::set_var("CHILPA_DEV", "1");
         std::env::set_var("CHILPA_CAPTURE_REALTIME", "1");

@@ -11,6 +11,11 @@ const GATE: &str = "chiltuipa/src/app/start.rs";
 /// a song reaches them only through the gate or from a window that came through it.
 const BEHIND: &[&str] = &["chiltuipa/src/app/playback.rs", "chiltuipa/src/player/engine.rs"];
 
+/// One call that only has the name of a forbidden one: the softmax of the beat finder picks the kernel for the processor with
+/// `dispatch()`. That crate does not depend on Chilpa's facade, so it reaches no player. A second one there, or any other
+/// forbidden call in that file, is named like everywhere else.
+const NAMESAKE: (&str, &str) = ("chilpa-chiltuipa-beats/src/net.rs", "dispatch");
+
 /// Calls of the facade that can make a song sound or put one into a queue, whatever the thing they are called on is named.
 const FORBIDDEN: &[&str] = &[
     "act_on_found", "act_on_found_songs", "album_action", "album_later", "album_listen_action", "answer_resume", "back_pressed",
@@ -80,6 +85,14 @@ fn calls(text: &str) -> Vec<(usize, String)> {
     found
 }
 
+/// What is wrong among the calls `found` in the file `name`: all but the one namesake.
+fn wrong_in(name: &str, mut found: Vec<(usize, String)>) -> Vec<(usize, String)> {
+    if name == NAMESAKE.0 {
+        if let Some(at) = found.iter().position(|(_, call)| call == NAMESAKE.1) { found.remove(at); }
+    }
+    found
+}
+
 fn sources(dir: &Path, into: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap().flatten() {
         let path = entry.path();
@@ -114,7 +127,7 @@ fn only_the_gate_starts_or_queues_songs() {
             behind += found.len();
             continue;
         }
-        wrong.extend(found.into_iter().map(|(line, call)| format!("{name}:{line} calls {call}()")));
+        wrong.extend(wrong_in(&name, found).into_iter().map(|(line, call)| format!("{name}:{line} calls {call}()")));
     }
     assert!(gate + behind >= 10, "the gate and what it hands on make {} such calls; this test no longer sees them", gate + behind);
     assert!(wrong.is_empty(), "songs may be started and queued only through {GATE}, or a ban does not hold:\n  {}", wrong.join("\n  "));
@@ -138,4 +151,14 @@ fn a_call_is_seen_however_it_is_written() {
         assert_eq!(calls(text), [], "{text}");
     }
     assert_eq!(calls("a\nb\n  self.api.play_hit(1)"), [(3, "play_hit".to_string())]);
+}
+
+#[test]
+fn the_namesake_is_let_through_once_and_in_its_file_only() {
+    let wrong = |name: &str, text: &str| wrong_in(name, calls(text)).into_iter().map(|(line, _)| line).collect::<Vec<_>>();
+    let (file, one) = (NAMESAKE.0, "Softmax::new_mut(scores).dispatch();\n");
+    assert_eq!(wrong(file, one), []);
+    assert_eq!(wrong(file, &one.repeat(2)), [2], "a second one is named");
+    assert_eq!(wrong(file, "a.dispatch();\nself.api.play_from(x);"), [2], "another call is named");
+    assert_eq!(wrong("chilpa-chiltuipa-voices/src/net.rs", one), [1], "another file is named");
 }

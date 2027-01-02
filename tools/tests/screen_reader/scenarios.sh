@@ -353,6 +353,8 @@ settle 1; mark; sleep 5; collect
 silent "a running sleep timer is quiet"
 command_line "sleep off"; record ":sleep off"
 spoken "taking the timer back is said" 'Sleep timer off'
+# The song starts again: it is 30 seconds long, and a loop cannot start in its last two, where the checks above may have brought it.
+press Home; press Return
 command_line "loop a"; record ":loop a"
 spoken "the start of a loop is said" 'loop from'
 command_line "loop off"; record ":loop off"

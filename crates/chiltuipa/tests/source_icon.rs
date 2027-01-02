@@ -100,6 +100,16 @@ fn redraw(app: &mut chiltuipa::app::App, width: u16) -> Buffer {
     screen.backend().buffer().clone()
 }
 
+/// The screen once the cover is on it, or the last one after 20 seconds: on a busy machine the picture is read later than the rows.
+fn with_cover(app: &mut chiltuipa::app::App, width: u16) -> Buffer {
+    let end = Instant::now() + Duration::from_secs(20);
+    loop {
+        let screen = redraw(app, width);
+        if cover_present(&screen) || Instant::now() > end { return screen; }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 fn cells(buffer: &Buffer, y: u16) -> Vec<String> {
     (0..buffer.area.width).map(|x| buffer[(x, y)].symbol().to_string()).collect()
 }
@@ -171,20 +181,21 @@ fn the_three_ways_at_80_and_129_columns_switched_while_the_page_is_open_and_kept
     fixtures();
     for width in [80u16, 129] {
         let mut app = app(false, true);
-        let Some(screen) = searched(&mut app, width) else { return };
-        let text = text_of(&screen);
+        if searched(&mut app, width).is_none() { return; }
         // The default: icon, and the cover is there at every width.
+        let screen = with_cover(&mut app, width);
+        let text = text_of(&screen);
         assert!(rows(&screen).iter().all(|r| r.1), "{text}");
         assert!(cover_present(&screen), "the cover is gone at {width}\n{text}");
         type_text(&mut app, ":source word\n");
-        let screen = redraw(&mut app, width);
+        let screen = if width >= 100 { with_cover(&mut app, width) } else { redraw(&mut app, width) };
         let text = text_of(&screen);
         let line: String = text.lines().find(|l| l.contains("Morning List")).unwrap().chars().filter(|c| *c != ' ').collect();
         assert!(["Searchfixture", "PngService", "SvgService", "ソース", "Radio"].iter().any(|n| line.contains(n)), "word mode at {width}: {line:?}");
         assert_eq!(Config::load().source, SourceShow::Word, "not kept");
         assert_eq!(cover_present(&screen), width >= 100, "the rule of the word column for narrow windows at {width}\n{text}");
         type_text(&mut app, ":source off\n");
-        let screen = redraw(&mut app, width);
+        let screen = with_cover(&mut app, width);
         let text = text_of(&screen);
         let line: String = text.lines().find(|l| l.contains("Morning List")).unwrap().chars().filter(|c| *c != ' ').collect();
         assert!(!["Searchfixture", "PngService", "SvgService", "ソース", "Radio"].iter().any(|n| line.contains(n)), "off mode at {width}: {line:?}");

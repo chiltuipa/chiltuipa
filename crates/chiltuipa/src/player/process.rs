@@ -57,9 +57,9 @@ pub fn request_stop() {
 fn help() -> String {
     format!(
         "{}\n\n  {}\n\n{}",
-        chilpa_i18n::t("chiltuipa player: the music without a window (experimental)."),
-        chilpa_i18n::t("--log FILE      where the messages go (default: player.log beside the window's)"),
-        chilpa_i18n::t("It ends on SIGTERM or SIGINT, after saving the queue."),
+        crate::lang::t("chiltuipa player: the music without a window (experimental)."),
+        crate::lang::t("--log FILE      where the messages go (default: player.log beside the window's)"),
+        crate::lang::t("It ends on SIGTERM or SIGINT, after saving the queue."),
     )
 }
 
@@ -72,10 +72,10 @@ fn options() -> Result<Options, String> {
     let mut args = std::env::args_os().skip(2);
     while let Some(arg) = args.next() {
         match arg.to_str() {
-            Some("--log") => log = Some(args.next().ok_or_else(|| chilpa_i18n::t("--log needs a value"))?.into()),
-            Some("--upgrade-library") => return Err(chilpa_i18n::t("the player never upgrades the library; run `chiltuipa --upgrade-library`")),
+            Some("--log") => log = Some(args.next().ok_or_else(|| crate::lang::t("--log needs a value"))?.into()),
+            Some("--upgrade-library") => return Err(crate::lang::t("the player never upgrades the library; run `chiltuipa --upgrade-library`")),
             Some("--help" | "-h") => { println!("{}", help()); std::process::exit(0) }
-            _ => return Err(format!("{}\n\n{}", chilpa_i18n::t_args("unknown option {}", &[&arg.to_string_lossy()]), help())),
+            _ => return Err(format!("{}\n\n{}", crate::lang::t_args("unknown option {}", &[&arg.to_string_lossy()]), help())),
         }
     }
     Ok(Options { log })
@@ -148,16 +148,16 @@ pub fn main() -> ! {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     chilpa_api::heap_arenas::cap();
     let options = options().unwrap_or_else(|why| {
-        eprintln!("{}", chilpa_i18n::t_args("chiltuipa player: {}", &[&why.to_string()]));
+        eprintln!("{}", crate::lang::t_args("chiltuipa player: {}", &[&why.to_string()]));
         std::process::exit(2)
     });
     detach_and_listen();
     let own_folder = options.log.is_none();
     let Some(log) = options.log.or_else(|| crate::log::default_from_env().map(|p| p.with_file_name("player.log"))) else {
-        fail(1, chilpa_i18n::t("chiltuipa player: no private folder for the log; name one with --log FILE").as_str());
+        fail(1, crate::lang::t("chiltuipa player: no private folder for the log; name one with --log FILE").as_str());
     };
     let refused = |why: std::io::Error| -> ! {
-        fail(1, &chilpa_i18n::t_args("chiltuipa player: {} cannot be written: {}", &[&log.to_string_lossy().escape_debug().to_string(), &why.to_string()]))
+        fail(1, &crate::lang::t_args("chiltuipa player: {} cannot be written: {}", &[&log.to_string_lossy().escape_debug().to_string(), &why.to_string()]))
     };
     let log_file = crate::log::open(&log, own_folder).unwrap_or_else(|why| refused(why));
     let lock = overlay::enter().unwrap_or_else(|why| fail(if overlay::is_already_running(&why) { EXIT_HELD } else { 1 }, &why));
@@ -168,9 +168,9 @@ pub fn main() -> ! {
     if let Err(text) = overlay::check_library(false) {
         fail(1, &text);
     }
-    let paths = SocketPaths::from_env(PROFILE).unwrap_or_else(|why| fail(1, &chilpa_i18n::t_args("chiltuipa player: no socket: {}", &[&why.to_string()])));
+    let paths = SocketPaths::from_env(PROFILE).unwrap_or_else(|why| fail(1, &crate::lang::t_args("chiltuipa player: no socket: {}", &[&why.to_string()])));
     // The listener has a clone; this one is kept until the facade has been dropped, which writes the queue.
-    let listener = Listener::bind(&paths, Policy::current(), lock.clone()).unwrap_or_else(|why| fail(1, &chilpa_i18n::t_args("chiltuipa player: the socket cannot be made: {}", &[&why.to_string()])));
+    let listener = Listener::bind(&paths, Policy::current(), lock.clone()).unwrap_or_else(|why| fail(1, &crate::lang::t_args("chiltuipa player: the socket cannot be made: {}", &[&why.to_string()])));
     // Counted as a start only from here: a socket that cannot be made says nothing about the library.
     chilpa_api::startup_chain::arm();
     let mut config = Config::new(super::identity().0, run_number());
@@ -208,7 +208,7 @@ pub fn main() -> ! {
         trim_heap();
         let _ = ready_tx.send(());
         Ok(engine)
-    }, config).unwrap_or_else(|why| fail(1, &chilpa_i18n::t_args("chiltuipa player: {}", &[&why.to_string()])));
+    }, config).unwrap_or_else(|why| fail(1, &crate::lang::t_args("chiltuipa player: {}", &[&why.to_string()])));
     let mut waiting = Instant::now() + ready_within();
     let mut engine_ready = false;
     loop {
@@ -233,7 +233,7 @@ pub fn main() -> ! {
         host.handle().shutdown(false);
         let _ = host.wait();
         settle_settings();
-        fail(1, &chilpa_i18n::t("chiltuipa player: the engine could not be started (see player.log)"));
+        fail(1, &crate::lang::t("chiltuipa player: the engine could not be started (see player.log)"));
     }
     if !engine_ready {
         // Told to end before it was ready: no crash, and no fault.
@@ -296,7 +296,7 @@ fn hard_limit() {
     let _ = END_BEGAN.set(Instant::now());
     std::thread::spawn(|| {
         std::thread::sleep(HARD_LIMIT);
-        eprintln!("{}", chilpa_i18n::t("chiltuipa player: did not end in time, leaving"));
+        eprintln!("{}", crate::lang::t("chiltuipa player: did not end in time, leaving"));
         std::process::exit(1);
     });
 }
@@ -320,14 +320,14 @@ fn to_the_end(host: Host, lock: overlay::ProfileLock) -> ! {
     // The facade is gone (its Drop wrote the queue) and so is the listener: only now the lock is freed.
     let end = wait_then_release(host, lock);
     if end.reason == EndReason::LoginEnded {
-        eprintln!("{}", chilpa_i18n::t("chiltuipa player: the login is over, the queue is saved, ending"));
+        eprintln!("{}", crate::lang::t("chiltuipa player: the login is over, the queue is saved, ending"));
     }
     if end.reason == EndReason::EngineFailed && STOP.load(Ordering::Relaxed) {
         // Stopped while it waited for the library: nothing was opened, played or changed.
         std::process::exit(0);
     }
     if end.save_failed || matches!(end.reason, EndReason::LoopFailed | EndReason::EngineFailed) {
-        eprintln!("{}", chilpa_i18n::t_args("chiltuipa player: ended with a fault: {}", &[&format!("{end:?}")]));
+        eprintln!("{}", crate::lang::t_args("chiltuipa player: ended with a fault: {}", &[&format!("{end:?}")]));
         std::process::exit(1);
     }
     std::process::exit(0)
@@ -343,11 +343,11 @@ pub struct Ready {
 
 /// Opens the socket for the player this process is about to be. The error is a sentence for the window.
 pub fn prepare(front: bool, lock: Option<overlay::ProfileLock>) -> Result<Ready, String> {
-    let cannot = |why: String| chilpa_i18n::t_args("The music cannot be left playing: {}", &[&why]);
+    let cannot = |why: String| crate::lang::t_args("The music cannot be left playing: {}", &[&why]);
     let (true, Some(lock)) = (front, lock) else {
-        return Err(cannot(chilpa_i18n::t("start chiltuipa with --keep-playing for that")));
+        return Err(cannot(crate::lang::t("start chiltuipa with --keep-playing for that")));
     };
-    let log = crate::log::default_from_env().map(|p| p.with_file_name("player.log")).ok_or_else(|| cannot(chilpa_i18n::t("there is no private folder for its log")))?;
+    let log = crate::log::default_from_env().map(|p| p.with_file_name("player.log")).ok_or_else(|| cannot(crate::lang::t("there is no private folder for its log")))?;
     let paths = SocketPaths::from_env(PROFILE).map_err(|why| cannot(why.to_string()))?;
     let listener = Listener::bind(&paths, Policy::current(), lock.clone()).map_err(|why| cannot(why.to_string()))?;
     Ok(Ready { lock, listener, log })
@@ -389,11 +389,11 @@ pub fn go_on(
     // The line about the background is said only once the host runs. If it did not start, the terminal is still the
     // user's: the facade went with the closure (its Drop wrote the queue), and the words say so.
     let host = release_when_started(host, || front.release(&line)).unwrap_or_else(|why| {
-        let cannot = chilpa_i18n::t_args("The music cannot be left playing: {}", &[&why.to_string()]);
-        fail(1, &format!("{cannot} {}", chilpa_i18n::t("The queue is saved.")))
+        let cannot = crate::lang::t_args("The music cannot be left playing: {}", &[&why.to_string()]);
+        fail(1, &format!("{cannot} {}", crate::lang::t("The queue is saved.")))
     });
     if let Err(why) = redirect_stderr(&ready.log, true) {
-        eprintln!("{}", chilpa_i18n::t_args("chiltuipa player: {} cannot be written: {}", &[&ready.log.to_string_lossy().escape_debug().to_string(), &why.to_string()]));
+        eprintln!("{}", crate::lang::t_args("chiltuipa player: {} cannot be written: {}", &[&ready.log.to_string_lossy().escape_debug().to_string(), &why.to_string()]));
     }
     quiet_stdio();
     // The folder it was started in may be on a disk that is to be taken out.

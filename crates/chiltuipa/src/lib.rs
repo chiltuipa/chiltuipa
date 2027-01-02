@@ -17,6 +17,7 @@ pub mod editions;
 pub mod intro;
 pub mod intro_matrix;
 pub mod keys;
+pub mod lang;
 pub mod library_user;
 pub mod log;
 pub mod media;

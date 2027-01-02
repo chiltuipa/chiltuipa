@@ -200,7 +200,7 @@ fn place(piece: &Piece, time: f64, reach: i64) -> Placed {
     for ms in from..from + steps {
         // The difference to the sample before lifts the highs, where a hit is sharp.
         for i in sample(ms)..sample(ms + 1) {
-            let (now, then) = (piece.samples[i], piece.samples[i - 1]);
+            let (now, then) = (f64::from(piece.samples[i]), f64::from(piece.samples[i - 1]));
             sum += now * now + 4.0 * (now - then) * (now - then);
         }
         sums.push(sum);
