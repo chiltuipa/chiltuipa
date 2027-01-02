@@ -139,12 +139,19 @@ msgstr "新增服務或其他外掛"
 msgid "Add music first to play the start animation"
 msgstr "請先加入音樂再播放啟動動畫"
 
+msgid "Add the songs of another playlist to the open one, without those it has"
+msgstr "將另一個播放清單的歌曲加入開啟的播放清單，略過已有的歌曲"
+
 msgid "Add {} track to a playlist"
 msgid_plural "Add {} tracks to a playlist"
 msgstr[0] "將 {} 首曲目加入播放清單"
 
 msgid "Add, sync and remove music servers"
 msgstr "新增、同步和移除音樂伺服器"
+
+msgid "Added {} song from {}"
+msgid_plural "Added {} songs from {}"
+msgstr[0] "已加入 {} 首歌曲，來自 {}"
 
 msgid "Added {} track to the queue from {}"
 msgid_plural "Added {} tracks to the queue from {}"
@@ -283,6 +290,9 @@ msgstr "請選擇本機資料夾。"
 
 msgid "Choose a playlist for the track or record under the cursor (P)"
 msgstr "為游標所在的曲目或專輯選擇播放清單（P）"
+
+msgid "Choose an order with O first; this keeps it"
+msgstr "請先用 O 選擇順序；此指令會保留該順序"
 
 msgid "Choose how a search result shows where it comes from: a small icon before the title, a word at the right, or nothing"
 msgstr "選擇搜尋結果如何顯示來源：標題前的小圖示、右側的文字，或不顯示"
@@ -507,6 +517,9 @@ msgstr "收到 SIGTERM 或 SIGINT 時，儲存佇列後結束。"
 msgid "Keep as playlist"
 msgstr "另存為播放清單"
 
+msgid "Keep the order that is shown (O) as the open playlist's own"
+msgstr "將顯示的順序 (O) 保留為開啟的播放清單本身的順序"
+
 msgid "Kept"
 msgstr "已保留"
 
@@ -546,6 +559,9 @@ msgid "Like {}"
 msgid_plural "Like {}"
 msgstr[0] "類似 {}"
 
+msgid "List the songs of the open playlist whose files are gone, and mark them"
+msgstr "列出並標記開啟的播放清單中檔案已不存在的歌曲"
+
 msgid "Live radio"
 msgstr "直播電台"
 
@@ -558,6 +574,9 @@ msgstr "正在尋找其他歌詞"
 
 msgid "Looking for output \"{}\"…"
 msgstr "正在尋找輸出裝置「{}」…"
+
+msgid "Looking for the files of this playlist"
+msgstr "正在尋找此播放清單的檔案"
 
 msgid "Loop off"
 msgstr "循環關閉"
@@ -607,6 +626,12 @@ msgstr "標記歌曲並移到下一首，或標記從上一個標記到這裡的
 msgid "Mark the songs first, with x"
 msgstr "請先用 x 標記歌曲"
 
+msgid "Mark the songs that go (x), or put the cursor on the first song of the second part"
+msgstr "請標記要移走的歌曲 (x)，或將游標移至第二部分的第一首歌曲"
+
+msgid "Mark the songs that stand in the open playlist more than once; d takes them out"
+msgstr "標記在開啟的播放清單中重複出現的歌曲；按 d 移除"
+
 msgid "Marked"
 msgstr "已標記"
 
@@ -622,11 +647,17 @@ msgstr "佇列中的標記用於複製 (C)；按 Esc 取消"
 msgid "Menu of a row"
 msgstr "列的選單"
 
+msgid "Moods is switched on and set in the desktop Chilpa. This program does not run it, and nothing was changed."
+msgstr "「心情」須在桌面版 Chilpa 中開啟和設定。此程式不會執行它，也未變更任何設定。"
+
 msgid "More by {}"
 msgstr "{} 的更多作品"
 
 msgid "More than one match for \"{}\": {}."
 msgstr "「{}」有多個符合項目：{}。"
+
+msgid "More than one playlist is named {}; rename one first"
+msgstr "有多個播放清單名為 {}；請先重新命名其中一個"
 
 msgid "Move the marked songs here"
 msgstr "將有標記的歌曲移到這裡"
@@ -634,9 +665,16 @@ msgstr "將有標記的歌曲移到這裡"
 msgid "Move the marked songs to the one under the cursor, after it"
 msgstr "將有標記的歌曲移到游標所在歌曲之後"
 
+msgid "Move the marked songs, or all from the cursor on, into a new playlist"
+msgstr "將已標記的歌曲，或從游標開始的所有歌曲移至新的播放清單"
+
 msgid "Moved {} song"
 msgid_plural "Moved {} songs"
 msgstr[0] "已移動 {} 首歌曲"
+
+msgid "Moved {} song into the new playlist {}"
+msgid_plural "Moved {} songs into the new playlist {}"
+msgstr[0] "已將 {} 首歌曲移至新的播放清單 {}"
 
 msgid "Music that plays without a window is not available on this system yet: it stops when this window closes."
 msgstr "此系統尚未支援無視窗播放：關閉此視窗時音樂會停止。"
@@ -655,6 +693,9 @@ msgstr "相近類型："
 
 msgid "New in {}: {}"
 msgstr "{} 新功能：{}"
+
+msgid "No file of this playlist is gone"
+msgstr "此播放清單沒有遺失的檔案"
 
 msgid "No folders yet. Press a to add one."
 msgstr "尚無資料夾。按 a 新增。"
@@ -700,6 +741,9 @@ msgstr "尚無已存電台。按 A 新增網址、a 儲存播放中電台，或�
 
 msgid "No song is marked now"
 msgstr "目前沒有標記任何歌曲"
+
+msgid "No song stands in this playlist twice"
+msgstr "此播放清單沒有重複的歌曲"
 
 msgid "No stations found. Press s to search again or Esc to go back."
 msgstr "找不到電台。按 s 重新搜尋，或按 Esc 返回。"
@@ -874,6 +918,9 @@ msgstr "請先開啟 Song Swarm：在歌曲上按 R"
 
 msgid "Open a page by name: {}"
 msgstr "依名稱開啟頁面：{}"
+
+msgid "Open a playlist first"
+msgstr "請先開啟播放清單"
 
 msgid "Open a playlist, or put the cursor on one, to delete it"
 msgstr "開啟播放清單或將游標移到其上，才能刪除"
@@ -1578,6 +1625,9 @@ msgstr "該來源不提供音訊"
 msgid "That speaker could not be found."
 msgstr "找不到該喇叭。"
 
+msgid "That works only on a playlist of your own"
+msgstr "這只適用於您自己的播放清單"
+
 msgid "The Song Swarm has no more songs that fit"
 msgstr "Song Swarm 沒有更多符合的歌曲"
 
@@ -1614,6 +1664,13 @@ msgstr "無法儲存喜愛項目"
 msgid "The file of the theme {} is gone; the colors stay as they are"
 msgstr "主題 {} 的檔案已不存在；配色維持原狀"
 
+msgid "The file of {} song is gone"
+msgid_plural "The files of {} songs are gone"
+msgstr[0] "{} 首歌曲的檔案已不存在"
+
+msgid "The files could not be looked at; a disk or network folder may not answer"
+msgstr "無法檢查檔案；磁碟或網路資料夾可能沒有回應"
+
 msgid "The folders inside it that are still in the library are read again"
 msgstr "其中仍在音樂庫的資料夾會重新讀取"
 
@@ -1632,6 +1689,9 @@ msgstr[0] "音樂庫中沒有這首歌；清單從 {} 的歌曲開始"
 
 msgid "The library has neither this song nor its artist, so a Song Swarm has nothing to start from"
 msgstr "音樂庫中沒有這首歌，也沒有其演出者，因此 Song Swarm 沒有起點"
+
+msgid "The library has no other playlist named {}"
+msgstr "音樂庫中沒有其他名為 {} 的播放清單"
 
 msgid "The library is in use by another program."
 msgstr "音樂庫正由另一個程式使用。"
@@ -1751,6 +1811,9 @@ msgstr "無法使用播放器的通訊端"
 msgid "The playing song and history stay where they are"
 msgstr "播放中的歌曲和歷史維持原狀"
 
+msgid "The playlist changed meanwhile, so the new playlist {} was kept; look through both"
+msgstr "播放清單在此期間已變更，因此保留了新的播放清單 {}；請檢查兩者"
+
 msgid "The playlist could not be changed"
 msgstr "無法變更播放清單"
 
@@ -1771,6 +1834,9 @@ msgstr "播放清單已變更，沒有可復原的操作"
 
 msgid "The playlist was not made"
 msgstr "未建立播放清單"
+
+msgid "The playlist {} is empty"
+msgstr "播放清單 {} 是空的"
 
 msgid "The program opens on the albums page next time"
 msgstr "下次啟動時開啟專輯頁面"
@@ -1842,8 +1908,14 @@ msgstr "沒有其他歌詞可找"
 msgid "There is no Song Swarm to save"
 msgstr "沒有可儲存的 Song Swarm"
 
+msgid "This is the playlist's own order now"
+msgstr "這現在是播放清單本身的順序"
+
 msgid "This playlist is empty"
 msgstr "此播放清單是空的"
+
+msgid "This playlist is too long for that; mark all its songs, copy them (C) and paste them (V) into a new one"
+msgstr "此播放清單太長，無法這樣做；請標記所有歌曲，複製 (C) 後貼到新的播放清單 (V)"
 
 msgid "This playlist keeps its own order"
 msgstr "此播放清單保持自己的順序"
@@ -2223,8 +2295,8 @@ msgstr "playlist new 需要名稱與 --rules '...'。"
 msgid "playlist new takes one playlist name and --rules '...'."
 msgstr "playlist new 只接受一個播放清單名稱與 --rules '...'。"
 
-msgid "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, import FILE, export FILE, or playlists to list them"
-msgstr "playlist: new 名稱, rename 名稱, add, play, queue, freeze, delete, import 檔案, export 檔案，或用 playlists 列出"
+msgid "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, doubles, gone, sort, merge NAME, split NAME, import FILE, export FILE, or playlists to list them"
+msgstr "playlist: new 名稱, rename 名稱, add, play, queue, freeze, delete, doubles, gone, sort, merge 名稱, split 名稱, import 檔案, export 檔案，或用 playlists 列出"
 
 msgid "queue add needs one or more audio files or folders."
 msgstr "queue add 需要一個或多個音訊檔案或資料夾。"
@@ -2385,6 +2457,14 @@ msgstr "{} 不接受連線（已略過 1 首無法播放的曲目）"
 msgid "{} does not accept a connection (skipped {} unavailable tracks)"
 msgstr "{} 不接受連線（已略過 {} 首無法播放的曲目）"
 
+msgid "{} double is marked"
+msgid_plural "{} doubles are marked"
+msgstr[0] "已標記 {} 首重複的歌曲"
+
+msgid "{} double is marked; d takes it out"
+msgid_plural "{} doubles are marked; d takes them out"
+msgstr[0] "已標記 {} 首重複的歌曲；按 d 移除"
+
 msgid "{} h {} min"
 msgid_plural "{} h {} min"
 msgstr[0] "{} 小時 {} 分鐘"
@@ -2485,10 +2565,6 @@ msgstr "{} 首曲目無法傳送到播放器"
 
 msgid "{} was already so"
 msgstr "{} 原本就是如此"
-
-msgid "{} was already there"
-msgid_plural "{} were already there"
-msgstr[0] "{} 原本就在"
 
 msgid "{} was not deleted: {}"
 msgid_plural "{} was not deleted: {}"

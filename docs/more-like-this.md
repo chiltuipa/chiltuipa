@@ -149,7 +149,7 @@ The time and the memory for a list on 100,000 songs, beside those of the way bef
 
 What is known is tried in this order: the genres of the other albums of its artist, then those that at least two similar artists play. When neither says anything, the guests do: everybody who is on a song or a record with the artist. A genre that at least two of them and at least half of them play, and that is no broad one such as "Pop", stands in for the missing one at 0.3 of the weight, and the guests who play it count as on one album with the artist. A guest who plays something else brings nothing in. When nothing is known the list has the songs of the artist and no others, and the line says that a genre tag would bring in more.
 
-The Mood plugin of Chilpa makes playlists of what sounds alike. The one named "Like" and a song, which starts with that song, gives "Sounds like it" for a list from that song (up to 600 points). Chilpa makes it for the two songs you played most, and its interface has no call that says what sounds like any other song. The playlists by mood ("Calm", "Party") tie no two songs and are not used.
+What sounds alike comes from Chilpa's Moods, for every song that it heard: up to 50 songs near in sound give "Sounds like it" (up to 600 points). Chilpa calls the nearest five in a hundred of all songs heard near, so with fewer than 20 heard there are none. chiltuipa does not listen to the library itself; the desktop Chilpa does, when Moods is on there, and what the Mood plugin of Chilpa 0.1.6 heard counts too. The playlists which that plugin made ("Calm", "Like ...") stay in the library and are not used: they tie no two songs.
 
 ## A song of a streaming service
 
@@ -159,5 +159,5 @@ The Mood plugin of Chilpa makes playlists of what sounds alike. The one named "L
 
 It cannot tell a genre the tags do not name. A list follows the genres the tags name. Songs tagged only "Rock" or "Alternative" get other songs of these broad genres, or a short list: a blues song by a garage rock band does not lead to blues without similar artists, and with them only as far as the answer goes (no real answer was tested in the tests). It does not listen to the sound, and the crate reads no files and asks no server or database itself. Nothing is stored but the switch. It keeps no list of songs or artists that must never come, but asks one, if the caller has it (`Allow`).
 
-What the crate can use and the page does not give it yet: when a song was last played (the interface of Chilpa does not pass it on, so songs of the last 6 hours are **not** left out), what was played in the same session, and the label. What sounds alike by Chilpa's analysis (`similar_to`) has a place in it too (`Context::sounds_like`): only Chilpa's infinite play can ask for it, its interface has no call that gives the songs. The playlists of the Mood plugin fill it for two songs, see "A song without a genre".
+What the crate can use and the page does not give it yet: when a song was last played (the interface of Chilpa does not pass it on, so songs of the last 6 hours are **not** left out), what was played in the same session, and the label.
 

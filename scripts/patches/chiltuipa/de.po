@@ -132,6 +132,9 @@ msgstr "Einen Dienst oder ein anderes Plugin hinzufügen"
 msgid "Add music first to play the start animation"
 msgstr "Füge zuerst Musik hinzu, um die Startanimation abzuspielen"
 
+msgid "Add the songs of another playlist to the open one, without those it has"
+msgstr "Die Titel einer anderen Wiedergabeliste an die geöffnete anhängen, ohne die schon vorhandenen"
+
 msgid "Add {} track to a playlist"
 msgid_plural "Add {} tracks to a playlist"
 msgstr[0] "{} Titel zu einer Playlist hinzufügen"
@@ -139,6 +142,11 @@ msgstr[1] "{} Titel zu einer Playlist hinzufügen"
 
 msgid "Add, sync and remove music servers"
 msgstr "Musikserver hinzufügen, synchronisieren und entfernen"
+
+msgid "Added {} song from {}"
+msgid_plural "Added {} songs from {}"
+msgstr[0] "{} Titel aus {} hinzugefügt"
+msgstr[1] "{} Titel aus {} hinzugefügt"
 
 msgid "Added {} track to the queue from {}"
 msgid_plural "Added {} tracks to the queue from {}"
@@ -286,6 +294,9 @@ msgstr "Wähle einen lokalen Ordner."
 
 msgid "Choose a playlist for the track or record under the cursor (P)"
 msgstr "Playlist für Titel oder Album unter dem Cursor wählen (P)"
+
+msgid "Choose an order with O first; this keeps it"
+msgstr "Zuerst mit O eine Reihenfolge wählen; dieser Befehl behält sie bei"
 
 msgid "Choose how a search result shows where it comes from: a small icon before the title, a word at the right, or nothing"
 msgstr "Lege fest, wie ein Suchergebnis zeigt, woher es kommt: ein kleines Symbol vor dem Titel, ein Wort rechts oder nichts"
@@ -520,6 +531,9 @@ msgstr "Er endet bei SIGTERM oder SIGINT, nachdem er die Warteschlange gespeiche
 msgid "Keep as playlist"
 msgstr "Als Playlist speichern"
 
+msgid "Keep the order that is shown (O) as the open playlist's own"
+msgstr "Die angezeigte Reihenfolge (O) als eigene der geöffneten Wiedergabeliste behalten"
+
 msgid "Kept"
 msgstr "Behalten"
 
@@ -562,6 +576,9 @@ msgid_plural "Like {}"
 msgstr[0] "Wie {}"
 msgstr[1] "Wie {}"
 
+msgid "List the songs of the open playlist whose files are gone, and mark them"
+msgstr "Die Titel der geöffneten Wiedergabeliste auflisten und markieren, deren Dateien fehlen"
+
 msgid "Live radio"
 msgstr "Live-Radio"
 
@@ -575,6 +592,9 @@ msgstr "Andere Songtexte werden gesucht"
 
 msgid "Looking for output \"{}\"…"
 msgstr "Suche nach Ausgang „{}“…"
+
+msgid "Looking for the files of this playlist"
+msgstr "Die Dateien dieser Wiedergabeliste werden gesucht"
 
 msgid "Loop off"
 msgstr "Schleife aus"
@@ -627,6 +647,12 @@ msgstr "Den Titel markieren und zum nächsten gehen, oder alle von der letzten M
 msgid "Mark the songs first, with x"
 msgstr "Zuerst die Titel mit x markieren"
 
+msgid "Mark the songs that go (x), or put the cursor on the first song of the second part"
+msgstr "Die Titel markieren, die umziehen (x), oder den Cursor auf den ersten Titel des zweiten Teils setzen"
+
+msgid "Mark the songs that stand in the open playlist more than once; d takes them out"
+msgstr "Die Titel markieren, die mehrfach in der geöffneten Wiedergabeliste stehen; d nimmt sie heraus"
+
 msgid "Marked"
 msgstr "Markiert"
 
@@ -642,11 +668,17 @@ msgstr "Markierungen in der Warteschlange sind zum Kopieren da (C); Esc hebt sie
 msgid "Menu of a row"
 msgstr "Menü einer Zeile"
 
+msgid "Moods is switched on and set in the desktop Chilpa. This program does not run it, and nothing was changed."
+msgstr "Stimmungen wird im Desktop-Programm Chilpa eingeschaltet und eingestellt. Dieses Programm führt es nicht aus, und nichts wurde geändert."
+
 msgid "More by {}"
 msgstr "Mehr von {}"
 
 msgid "More than one match for \"{}\": {}."
 msgstr "Mehr als ein Treffer für „{}“: {}."
+
+msgid "More than one playlist is named {}; rename one first"
+msgstr "Mehrere Wiedergabelisten heißen {}; zuerst eine umbenennen"
 
 msgid "Move the marked songs here"
 msgstr "Die markierten Titel hierher verschieben"
@@ -654,10 +686,18 @@ msgstr "Die markierten Titel hierher verschieben"
 msgid "Move the marked songs to the one under the cursor, after it"
 msgstr "Die markierten Titel hinter den Titel unter dem Cursor verschieben"
 
+msgid "Move the marked songs, or all from the cursor on, into a new playlist"
+msgstr "Die markierten Titel oder alle ab dem Cursor in eine neue Wiedergabeliste verschieben"
+
 msgid "Moved {} song"
 msgid_plural "Moved {} songs"
 msgstr[0] "{} Titel verschoben"
 msgstr[1] "{} Titel verschoben"
+
+msgid "Moved {} song into the new playlist {}"
+msgid_plural "Moved {} songs into the new playlist {}"
+msgstr[0] "{} Titel in die neue Wiedergabeliste {} verschoben"
+msgstr[1] "{} Titel in die neue Wiedergabeliste {} verschoben"
 
 msgid "Music that plays without a window is not available on this system yet: it stops when this window closes."
 msgstr "Musik, die ohne Fenster läuft, ist auf diesem System noch nicht verfügbar: Sie endet, wenn dieses Fenster geschlossen wird."
@@ -676,6 +716,9 @@ msgstr "Nächste Genres:"
 
 msgid "New in {}: {}"
 msgstr "Neu in {}: {}"
+
+msgid "No file of this playlist is gone"
+msgstr "Keine Datei dieser Wiedergabeliste fehlt"
 
 msgid "No folders yet. Press a to add one."
 msgstr "Noch keine Ordner. Drücke a, um einen hinzuzufügen."
@@ -721,6 +764,9 @@ msgstr "Noch keine gespeicherten Sender. Drücke A für eine Adresse, a zum Spei
 
 msgid "No song is marked now"
 msgstr "Jetzt ist kein Titel markiert"
+
+msgid "No song stands in this playlist twice"
+msgstr "Kein Titel steht doppelt in dieser Wiedergabeliste"
 
 msgid "No stations found. Press s to search again or Esc to go back."
 msgstr "Keine Sender gefunden. Drücke s zum erneuten Suchen oder Esc zum Zurückgehen."
@@ -904,6 +950,9 @@ msgstr "Öffne zuerst einen Song Swarm: R auf einem Titel"
 
 msgid "Open a page by name: {}"
 msgstr "Eine Seite beim Namen öffnen: {}"
+
+msgid "Open a playlist first"
+msgstr "Zuerst eine Wiedergabeliste öffnen"
 
 msgid "Open a playlist, or put the cursor on one, to delete it"
 msgstr "Öffne eine Playlist oder setze den Cursor darauf, um sie zu löschen"
@@ -1639,6 +1688,9 @@ msgstr "Diese Quelle liefert kein Audio"
 msgid "That speaker could not be found."
 msgstr "Dieser Lautsprecher wurde nicht gefunden."
 
+msgid "That works only on a playlist of your own"
+msgstr "Das geht nur bei einer eigenen Wiedergabeliste"
+
 msgid "The Song Swarm has no more songs that fit"
 msgstr "Der Song Swarm hat keine weiteren passenden Titel"
 
@@ -1675,6 +1727,14 @@ msgstr "Der Favorit ließ sich nicht speichern"
 msgid "The file of the theme {} is gone; the colors stay as they are"
 msgstr "Die Datei des Designs {} ist weg; die Farben bleiben, wie sie sind"
 
+msgid "The file of {} song is gone"
+msgid_plural "The files of {} songs are gone"
+msgstr[0] "Die Datei von {} Titel fehlt"
+msgstr[1] "Die Dateien von {} Titeln fehlen"
+
+msgid "The files could not be looked at; a disk or network folder may not answer"
+msgstr "Die Dateien konnten nicht geprüft werden; vielleicht antwortet ein Laufwerk oder Netzwerkordner nicht"
+
 msgid "The folders inside it that are still in the library are read again"
 msgstr "Die Ordner darin, die noch in der Bibliothek sind, werden neu eingelesen"
 
@@ -1694,6 +1754,9 @@ msgstr[1] "Die Bibliothek hat dieses Lied nicht; die Liste beginnt mit Liedern v
 
 msgid "The library has neither this song nor its artist, so a Song Swarm has nothing to start from"
 msgstr "Die Bibliothek hat weder dieses Lied noch seinen Künstler, ein Song Swarm hat also keinen Ausgangspunkt"
+
+msgid "The library has no other playlist named {}"
+msgstr "Die Bibliothek hat keine andere Wiedergabeliste namens {}"
 
 msgid "The library is in use by another program."
 msgstr "Die Bibliothek wird von einem anderen Programm benutzt."
@@ -1814,6 +1877,9 @@ msgstr "Der Socket des Players lässt sich nicht verwenden"
 msgid "The playing song and history stay where they are"
 msgstr "Der laufende Titel und der Verlauf bleiben, wo sie sind"
 
+msgid "The playlist changed meanwhile, so the new playlist {} was kept; look through both"
+msgstr "Die Wiedergabeliste hat sich inzwischen geändert, deshalb bleibt die neue Wiedergabeliste {} bestehen; beide durchsehen"
+
 msgid "The playlist could not be changed"
 msgstr "Die Wiedergabeliste konnte nicht geändert werden"
 
@@ -1834,6 +1900,9 @@ msgstr "Die Wiedergabeliste hat sich geändert, nichts rückgängig zu machen"
 
 msgid "The playlist was not made"
 msgstr "Die Playlist wurde nicht erstellt"
+
+msgid "The playlist {} is empty"
+msgstr "Die Wiedergabeliste {} ist leer"
 
 msgid "The program opens on the albums page next time"
 msgstr "Das Programm öffnet nächstes Mal die Album-Seite"
@@ -1906,8 +1975,14 @@ msgstr "Es gibt keine anderen Songtexte zu suchen"
 msgid "There is no Song Swarm to save"
 msgstr "Es gibt keinen Song Swarm zum Speichern"
 
+msgid "This is the playlist's own order now"
+msgstr "Das ist jetzt die eigene Reihenfolge der Wiedergabeliste"
+
 msgid "This playlist is empty"
 msgstr "Diese Wiedergabeliste ist leer"
+
+msgid "This playlist is too long for that; mark all its songs, copy them (C) and paste them (V) into a new one"
+msgstr "Diese Wiedergabeliste ist dafür zu lang; alle Titel markieren, kopieren (C) und in eine neue einfügen (V)"
 
 msgid "This playlist keeps its own order"
 msgstr "Diese Playlist behält ihre eigene Reihenfolge"
@@ -2296,8 +2371,8 @@ msgstr "playlist new braucht einen Namen und --rules '...'."
 msgid "playlist new takes one playlist name and --rules '...'."
 msgstr "playlist new erwartet einen Playlist-Namen und --rules '...'."
 
-msgid "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, import FILE, export FILE, or playlists to list them"
-msgstr "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, import DATEI, export DATEI oder playlists zum Auflisten"
+msgid "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, doubles, gone, sort, merge NAME, split NAME, import FILE, export FILE, or playlists to list them"
+msgstr "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, doubles, gone, sort, merge NAME, split NAME, import DATEI, export DATEI oder playlists zum Auflisten"
 
 msgid "queue add needs one or more audio files or folders."
 msgstr "queue add braucht eine oder mehrere Audiodateien oder Ordner."
@@ -2467,6 +2542,16 @@ msgstr "{} nimmt keine Verbindung an (1 nicht verfügbaren Titel übersprungen)"
 msgid "{} does not accept a connection (skipped {} unavailable tracks)"
 msgstr "{} nimmt keine Verbindung an ({} nicht verfügbare Titel übersprungen)"
 
+msgid "{} double is marked"
+msgid_plural "{} doubles are marked"
+msgstr[0] "{} doppelter Titel ist markiert"
+msgstr[1] "{} doppelte Titel sind markiert"
+
+msgid "{} double is marked; d takes it out"
+msgid_plural "{} doubles are marked; d takes them out"
+msgstr[0] "{} doppelter Titel ist markiert; d nimmt ihn heraus"
+msgstr[1] "{} doppelte Titel sind markiert; d nimmt sie heraus"
+
 msgid "{} h {} min"
 msgid_plural "{} h {} min"
 msgstr[0] "{} Std. {} Min."
@@ -2587,11 +2672,6 @@ msgstr "{} Titel ließen sich nicht an den Player senden"
 
 msgid "{} was already so"
 msgstr "{} war schon so"
-
-msgid "{} was already there"
-msgid_plural "{} were already there"
-msgstr[0] "{} war schon da"
-msgstr[1] "{} waren schon da"
 
 msgid "{} was not deleted: {}"
 msgid_plural "{} was not deleted: {}"

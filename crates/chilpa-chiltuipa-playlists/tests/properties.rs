@@ -1,8 +1,10 @@
 //! The parsers on any text.
 
 use chilpa_chiltuipa_playlists::block::{gathered, moves_needed, steps, target, with_new, Go};
+use chilpa_chiltuipa_playlists::tidy::{doubles, new_songs, order_of};
 use chilpa_chiltuipa_playlists::m3u::{asks, best, read, Place, Song, MAX_PATH, MAX_SHOWN};
 use chilpa_chiltuipa_playlists::{clean, marked, parse, plain, Choice, Command, PickError, Picker, Target, Why, MAX_NAME, MAX_ORIGIN};
+use chilpa_chiltuipa_playlists::Song as Known;
 use proptest::prelude::*;
 
 /// The list after the single moves.
@@ -25,6 +27,28 @@ proptest! {
         let back: Vec<_> = moves.iter().rev().map(|&(from, to)| (to, from)).collect();
         let both: Vec<_> = moves.into_iter().chain(back).collect();
         prop_assert_eq!(after(order.len(), &both), (0..order.len()).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_list_without_its_doubles_has_every_song_once(ids in prop::collection::vec(0..12i64, 0..40)) {
+        // Number 0 stands for a file the library does not hold.
+        let songs: Vec<Known> = ids.iter().enumerate().map(|(at, &id)| Known { id, path: if id == 0 { format!("/loose/{}", at % 3) } else { format!("/{id}") } }).collect();
+        let twice = doubles(&songs);
+        let once: Vec<Known> = songs.iter().enumerate().filter(|(at, _)| !twice.contains(at)).map(|(_, song)| song.clone()).collect();
+        prop_assert!(doubles(&once).is_empty());
+        prop_assert!(songs.iter().all(|song| once.contains(song)));
+        prop_assert_eq!(new_songs(&[], &songs), once.clone());
+        prop_assert!(new_songs(&once, &songs).is_empty());
+    }
+
+    #[test]
+    fn a_sorted_list_is_reached_by_its_order(ids in prop::collection::vec(1..20i64, 0..40)) {
+        let own: Vec<Known> = ids.iter().map(|&id| Known { id, path: format!("/{id}") }).collect();
+        let mut shown = own.clone();
+        shown.sort_by_key(|song| song.id);
+        let order = order_of(&own, &shown).expect("the same songs");
+        let moved: Vec<Known> = after(own.len(), &steps(&order)).into_iter().map(|at| own[at].clone()).collect();
+        prop_assert_eq!(moved, shown);
     }
 
     #[test]

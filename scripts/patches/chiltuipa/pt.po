@@ -132,6 +132,9 @@ msgstr "Adicionar um serviço ou outro plugin"
 msgid "Add music first to play the start animation"
 msgstr "Adicione música primeiro para reproduzir a animação inicial"
 
+msgid "Add the songs of another playlist to the open one, without those it has"
+msgstr "Adicionar as músicas de outra lista à lista aberta, sem as que ela já tem"
+
 msgid "Add {} track to a playlist"
 msgid_plural "Add {} tracks to a playlist"
 msgstr[0] "Adicionar {} faixa a uma playlist"
@@ -139,6 +142,11 @@ msgstr[1] "Adicionar {} faixas a uma playlist"
 
 msgid "Add, sync and remove music servers"
 msgstr "Adicionar, sincronizar e remover servidores de música"
+
+msgid "Added {} song from {}"
+msgid_plural "Added {} songs from {}"
+msgstr[0] "{} música adicionada de {}"
+msgstr[1] "{} músicas adicionadas de {}"
 
 msgid "Added {} track to the queue from {}"
 msgid_plural "Added {} tracks to the queue from {}"
@@ -286,6 +294,9 @@ msgstr "Escolha uma pasta local."
 
 msgid "Choose a playlist for the track or record under the cursor (P)"
 msgstr "Escolher uma playlist para a faixa ou o disco sob o cursor (P)"
+
+msgid "Choose an order with O first; this keeps it"
+msgstr "Escolha primeiro uma ordem com O; isto a mantém"
 
 msgid "Choose how a search result shows where it comes from: a small icon before the title, a word at the right, or nothing"
 msgstr "Escolha como um resultado de busca mostra de onde vem: um ícone pequeno antes do título, uma palavra à direita ou nada"
@@ -520,6 +531,9 @@ msgstr "Termina com SIGTERM ou SIGINT, depois de salvar a fila."
 msgid "Keep as playlist"
 msgstr "Salvar como playlist"
 
+msgid "Keep the order that is shown (O) as the open playlist's own"
+msgstr "Manter a ordem mostrada (O) como a ordem própria da lista aberta"
+
 msgid "Kept"
 msgstr "Mantido"
 
@@ -562,6 +576,9 @@ msgid_plural "Like {}"
 msgstr[0] "Parecido com {}"
 msgstr[1] "Parecido com {}"
 
+msgid "List the songs of the open playlist whose files are gone, and mark them"
+msgstr "Listar e marcar as músicas da lista aberta cujos arquivos não existem mais"
+
 msgid "Live radio"
 msgstr "Rádio ao vivo"
 
@@ -575,6 +592,9 @@ msgstr "Procurando outra letra"
 
 msgid "Looking for output \"{}\"…"
 msgstr "Procurando a saída \"{}\"…"
+
+msgid "Looking for the files of this playlist"
+msgstr "Procurando os arquivos desta lista"
 
 msgid "Loop off"
 msgstr "Loop desligado"
@@ -627,6 +647,12 @@ msgstr "Marcar a música e passar à seguinte, ou marcar todas desde a última m
 msgid "Mark the songs first, with x"
 msgstr "Marque primeiro as músicas com x"
 
+msgid "Mark the songs that go (x), or put the cursor on the first song of the second part"
+msgstr "Marque as músicas que vão (x) ou coloque o cursor na primeira música da segunda parte"
+
+msgid "Mark the songs that stand in the open playlist more than once; d takes them out"
+msgstr "Marcar as músicas que estão mais de uma vez na lista aberta; d as retira"
+
 msgid "Marked"
 msgstr "Marcada"
 
@@ -642,11 +668,17 @@ msgstr "As marcas na fila servem para copiar (C); Esc retira-as"
 msgid "Menu of a row"
 msgstr "Menu de uma linha"
 
+msgid "Moods is switched on and set in the desktop Chilpa. This program does not run it, and nothing was changed."
+msgstr "Humores é ativado e configurado no Chilpa para desktop. Este programa não o executa, e nada foi alterado."
+
 msgid "More by {}"
 msgstr "Mais de {}"
 
 msgid "More than one match for \"{}\": {}."
 msgstr "Mais de um resultado para \"{}\": {}."
+
+msgid "More than one playlist is named {}; rename one first"
+msgstr "Mais de uma lista se chama {}; renomeie uma primeiro"
 
 msgid "Move the marked songs here"
 msgstr "Mover para aqui as músicas marcadas"
@@ -654,10 +686,18 @@ msgstr "Mover para aqui as músicas marcadas"
 msgid "Move the marked songs to the one under the cursor, after it"
 msgstr "Mover as músicas marcadas para depois da que está sob o cursor"
 
+msgid "Move the marked songs, or all from the cursor on, into a new playlist"
+msgstr "Mover as músicas marcadas, ou todas a partir do cursor, para uma nova lista"
+
 msgid "Moved {} song"
 msgid_plural "Moved {} songs"
 msgstr[0] "{} música movida"
 msgstr[1] "{} músicas movidas"
+
+msgid "Moved {} song into the new playlist {}"
+msgid_plural "Moved {} songs into the new playlist {}"
+msgstr[0] "{} música movida para a nova lista {}"
+msgstr[1] "{} músicas movidas para a nova lista {}"
 
 msgid "Music that plays without a window is not available on this system yet: it stops when this window closes."
 msgstr "A música sem janela ainda não está disponível neste sistema: ela para quando esta janela é fechada."
@@ -676,6 +716,9 @@ msgstr "Gêneros mais próximos:"
 
 msgid "New in {}: {}"
 msgstr "Novidade em {}: {}"
+
+msgid "No file of this playlist is gone"
+msgstr "Nenhum arquivo desta lista está faltando"
 
 msgid "No folders yet. Press a to add one."
 msgstr "Ainda não há pastas. Pressione a para adicionar uma."
@@ -721,6 +764,9 @@ msgstr "Ainda não há estações salvas. Pressione A para adicionar um endereç
 
 msgid "No song is marked now"
 msgstr "Agora não há nenhuma música marcada"
+
+msgid "No song stands in this playlist twice"
+msgstr "Nenhuma música está duas vezes nesta lista"
 
 msgid "No stations found. Press s to search again or Esc to go back."
 msgstr "Nenhuma estação encontrada. Pressione s para buscar de novo ou Esc para voltar."
@@ -904,6 +950,9 @@ msgstr "Abra um Song Swarm primeiro: R em uma música"
 
 msgid "Open a page by name: {}"
 msgstr "Abrir uma página pelo nome: {}"
+
+msgid "Open a playlist first"
+msgstr "Abra primeiro uma lista de reprodução"
 
 msgid "Open a playlist, or put the cursor on one, to delete it"
 msgstr "Abra uma playlist, ou ponha o cursor em uma, para excluí-la"
@@ -1639,6 +1688,9 @@ msgstr "Essa fonte não entrega áudio"
 msgid "That speaker could not be found."
 msgstr "Esse altifalante não foi encontrado."
 
+msgid "That works only on a playlist of your own"
+msgstr "Isso só funciona em uma lista sua"
+
 msgid "The Song Swarm has no more songs that fit"
 msgstr "O Song Swarm não tem mais músicas que combinem"
 
@@ -1675,6 +1727,14 @@ msgstr "Não foi possível salvar o favorito"
 msgid "The file of the theme {} is gone; the colors stay as they are"
 msgstr "O arquivo do tema {} não existe mais; as cores ficam como estão"
 
+msgid "The file of {} song is gone"
+msgid_plural "The files of {} songs are gone"
+msgstr[0] "O arquivo de {} música está faltando"
+msgstr[1] "Os arquivos de {} músicas estão faltando"
+
+msgid "The files could not be looked at; a disk or network folder may not answer"
+msgstr "Não foi possível verificar os arquivos; talvez um disco ou uma pasta de rede não responda"
+
 msgid "The folders inside it that are still in the library are read again"
 msgstr "As pastas dentro dela que ainda estão na biblioteca são lidas de novo"
 
@@ -1694,6 +1754,9 @@ msgstr[1] "A biblioteca não tem esta música; a lista começa com músicas de {
 
 msgid "The library has neither this song nor its artist, so a Song Swarm has nothing to start from"
 msgstr "A biblioteca não tem esta música nem o seu artista, então um Song Swarm não tem de onde partir"
+
+msgid "The library has no other playlist named {}"
+msgstr "A biblioteca não tem outra lista chamada {}"
 
 msgid "The library is in use by another program."
 msgstr "A biblioteca está sendo usada por outro programa."
@@ -1814,6 +1877,9 @@ msgstr "O socket do player não pode ser usado"
 msgid "The playing song and history stay where they are"
 msgstr "A música tocando e o histórico ficam onde estão"
 
+msgid "The playlist changed meanwhile, so the new playlist {} was kept; look through both"
+msgstr "A lista mudou nesse meio-tempo, por isso a nova lista {} foi mantida; confira as duas"
+
 msgid "The playlist could not be changed"
 msgstr "Não foi possível alterar a lista de reprodução"
 
@@ -1834,6 +1900,9 @@ msgstr "A lista foi alterada, nada para desfazer"
 
 msgid "The playlist was not made"
 msgstr "A playlist não foi criada"
+
+msgid "The playlist {} is empty"
+msgstr "A lista {} está vazia"
 
 msgid "The program opens on the albums page next time"
 msgstr "Na próxima vez o programa abre na página de álbuns"
@@ -1906,8 +1975,14 @@ msgstr "Não há outra letra para procurar"
 msgid "There is no Song Swarm to save"
 msgstr "Não há nenhum Song Swarm para salvar"
 
+msgid "This is the playlist's own order now"
+msgstr "Esta é agora a ordem própria da lista"
+
 msgid "This playlist is empty"
 msgstr "Esta lista de reprodução está vazia"
+
+msgid "This playlist is too long for that; mark all its songs, copy them (C) and paste them (V) into a new one"
+msgstr "Esta lista é longa demais para isso; marque todas as músicas, copie-as (C) e cole-as (V) em uma nova"
 
 msgid "This playlist keeps its own order"
 msgstr "Esta playlist mantém a própria ordem"
@@ -2296,8 +2371,8 @@ msgstr "playlist new precisa de um nome e --rules '...'."
 msgid "playlist new takes one playlist name and --rules '...'."
 msgstr "playlist new espera um nome de playlist e --rules '...'."
 
-msgid "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, import FILE, export FILE, or playlists to list them"
-msgstr "playlist: new NOME, rename NOME, add, play, queue, freeze, delete, import ARQUIVO, export ARQUIVO, ou playlists para listá-las"
+msgid "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, doubles, gone, sort, merge NAME, split NAME, import FILE, export FILE, or playlists to list them"
+msgstr "playlist: new NOME, rename NOME, add, play, queue, freeze, delete, doubles, gone, sort, merge NOME, split NOME, import ARQUIVO, export ARQUIVO, ou playlists para listá-las"
 
 msgid "queue add needs one or more audio files or folders."
 msgstr "queue add precisa de um ou mais arquivos de áudio ou pastas."
@@ -2467,6 +2542,16 @@ msgstr "{} não aceita a ligação (1 faixa indisponível ignorada)"
 msgid "{} does not accept a connection (skipped {} unavailable tracks)"
 msgstr "{} não aceita a ligação ({} faixas indisponíveis ignoradas)"
 
+msgid "{} double is marked"
+msgid_plural "{} doubles are marked"
+msgstr[0] "{} música repetida marcada"
+msgstr[1] "{} músicas repetidas marcadas"
+
+msgid "{} double is marked; d takes it out"
+msgid_plural "{} doubles are marked; d takes them out"
+msgstr[0] "{} música repetida marcada; d a retira"
+msgstr[1] "{} músicas repetidas marcadas; d as retira"
+
 msgid "{} h {} min"
 msgid_plural "{} h {} min"
 msgstr[0] "{} h {} min"
@@ -2587,11 +2672,6 @@ msgstr "Não foi possível enviar {} faixas ao player"
 
 msgid "{} was already so"
 msgstr "{} já estava assim"
-
-msgid "{} was already there"
-msgid_plural "{} were already there"
-msgstr[0] "{} já estava lá"
-msgstr[1] "{} já estavam lá"
 
 msgid "{} was not deleted: {}"
 msgid_plural "{} was not deleted: {}"

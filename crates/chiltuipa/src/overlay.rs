@@ -46,6 +46,14 @@ const SEEDED_SETTINGS: &[&str] = &["output", "language", "album_sort", "last_fol
 /// remembered in a comment, so a copy is told from a line of the user's.
 const FOLLOWED_SETTING: &str = "ui.home.sections";
 
+/// What Chilpa's Moods keeps in the settings begins with this. Moods listens to the whole library by itself
+/// once its switch is on, and it turns that switch on where its plugin was used and nobody chose yet. Like an
+/// interrupted scan that work is the desktop's: two programs would do it at once, in one library. So the switch
+/// is off in this program at every start, whatever Chilpa's file or an older copy here says. What Moods found
+/// out is in the library and is used from there.
+pub(crate) const MOODS: &str = "moods.";
+const MOODS_OFF: &str = "moods.on = false";
+
 /// The comment that remembers the line last copied from Chilpa.
 const COPIED: &str = "# chiltuipa copied from Chilpa: ";
 
@@ -369,6 +377,9 @@ fn settings(real: &Path, own: &Path) -> io::Result<()> {
     // Chilpa's file line by line, as it is (comments and lines this program does
     // not know stay), with its own keys taken from this program's copy.
     for line in theirs.lines() {
+        if line.contains('=') && key_of(line).starts_with(MOODS) {
+            continue;
+        }
         if line.contains('=') && key_of(line) == FOLLOWED_SETTING {
             if !own_wins {
                 followed = Some(line.trim());
@@ -410,6 +421,8 @@ fn settings(real: &Path, own: &Path) -> io::Result<()> {
             text.push('\n');
         }
     }
+    text.push_str(MOODS_OFF);
+    text.push('\n');
     if text != ours {
         // Written through a new file, as Chilpa writes its own, for the user alone.
         write_atomic(own, &text)?;
@@ -505,6 +518,28 @@ mod tests {
         assert!(!text.contains("scanIntent"), "an interrupted scan is not restarted from here: {text}");
         // Chilpa's file is not touched by sync.
         assert!(std::fs::read_to_string(&real).unwrap().contains("ui.tabs = [desktop]"));
+    }
+
+    #[test]
+    fn moods_is_off_here_whatever_chilpa_and_an_older_copy_say() {
+        let root = TempDir::new("moods");
+        let (real, own) = (root.join("real.conf"), root.join("own.conf"));
+        for (theirs, ours) in [
+            ("language = en\n", ""),
+            ("moods.on = true\nmoods.speed = fast\nlanguage = en\n", ""),
+            ("moods.on = true\n", "moods.on = true\nmoods.promised = true\n"),
+            ("", "moods.on = true\n"),
+        ] {
+            std::fs::write(&real, theirs).unwrap();
+            std::fs::write(&own, ours).unwrap();
+            // The second start finds its own file and makes the same of it.
+            for _ in 0..2 {
+                settings(&real, &own).unwrap();
+                let text = std::fs::read_to_string(&own).unwrap();
+                assert_eq!(text.lines().filter(|l| l.starts_with(MOODS)).collect::<Vec<_>>(), [MOODS_OFF], "{theirs:?} and {ours:?}: {text}");
+            }
+            assert_eq!(std::fs::read_to_string(&real).unwrap(), theirs, "Chilpa's own file is left alone");
+        }
     }
 
     #[test]
@@ -624,7 +659,7 @@ mod tests {
 }
 
 /// The schema of Chilpa that this program is built for (the pin).
-pub const SCHEMA_WE_NEED: u32 = 72;
+pub const SCHEMA_WE_NEED: u32 = 76;
 
 /// The schema number stored in a library file, read without opening it with
 /// SQLite (so nothing is migrated): the header of the file, then the write
@@ -715,10 +750,10 @@ pub fn check_library(upgrade: bool) -> Result<bool, String> {
         Gate::Go => Ok(false),
         Gate::Unreadable => Err(format!("chiltuipa: Chilpa's library {} cannot be read (empty, cut short or not a library). Nothing was changed. Start Chilpa once, or restore the library from a backup.", file.display())),
         Gate::TooNew(have) => Err(format!("chiltuipa: Chilpa's library is from a newer Chilpa (library version {have}; this chiltuipa understands up to {SCHEMA_WE_NEED}). Nothing was changed.\nUpdate chiltuipa to the newest version (your package manager, or the Flatpak), then start it again.")),
-        Gate::TooOld(have) if !upgrade => Err(format!("chiltuipa: Chilpa's library is from an older Chilpa (library version {have}; this chiltuipa needs {SCHEMA_WE_NEED}). Nothing was changed.\nTo go on, do one of these:\n  1. Start the desktop Chilpa 0.1.6 or newer once: it updates the library itself.\n  2. Run: chiltuipa --upgrade-library\n     It asks first, keeps a copy of the library beside it (library.db.before-upgrade) and ends with \"Start chiltuipa again.\"\nAfterwards an older desktop Chilpa (before 0.1.6) refuses the library and says to update it: it does not write to it.")),
+        Gate::TooOld(have) if !upgrade => Err(format!("chiltuipa: Chilpa's library is from an older Chilpa (library version {have}; this chiltuipa needs {SCHEMA_WE_NEED}). Nothing was changed.\nTo go on, do one of these:\n  1. Start the desktop Chilpa 0.1.7 or newer once: it updates the library itself.\n  2. Run: chiltuipa --upgrade-library\n     It asks first, keeps a copy of the library beside it (library.db.before-upgrade) and ends with \"Start chiltuipa again.\"\nAfterwards an older desktop Chilpa (before 0.1.7) refuses the library and says to update it: it does not write to it.")),
         Gate::TooOld(_) if chilpa_running() => Err("chiltuipa: Chilpa is running. Close it before the library is upgraded; nothing was changed.".into()),
         Gate::TooOld(have) => {
-            println!("Chilpa's library is version {have}. chiltuipa will upgrade it to {SCHEMA_WE_NEED}.\nA copy of the library from before is kept at {}.\nA desktop Chilpa older than 0.1.6 will refuse the upgraded library and ask you to update it; to go back to it, put the copy back in place of library.db (with Chilpa closed).\nType yes to go on:", before_upgrade(&file).display());
+            println!("Chilpa's library is version {have}. chiltuipa will upgrade it to {SCHEMA_WE_NEED}.\nA copy of the library from before is kept at {}.\nA desktop Chilpa older than 0.1.7 will refuse the upgraded library and ask you to update it; to go back to it, put the copy back in place of library.db (with Chilpa closed).\nType yes to go on:", before_upgrade(&file).display());
             let mut answer = String::new();
             let _ = std::io::stdin().read_line(&mut answer);
             if answer.trim() == "yes" { Ok(true) } else { Err("Nothing was changed.".into()) }

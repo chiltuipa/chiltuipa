@@ -100,6 +100,8 @@ fn our_catalogues() -> Vec<(String, String, String)> {
     all
 }
 
+/// Chilpa's English catalogue: beside this crate, or in cargo's checkout of the revision that the workspace pins. Cargo
+/// keeps the checkouts of earlier pins too, and their catalogues lack texts.
 fn chilpas_catalogue() -> Option<PathBuf> {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let beside = here.join("../chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po");
@@ -107,9 +109,16 @@ fn chilpas_catalogue() -> Option<PathBuf> {
         return Some(beside);
     }
     let home = std::env::var_os("CARGO_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cargo")))?;
+    let manifest = std::fs::read_to_string(here.join("../../Cargo.toml")).ok()?;
+    let pin = manifest.lines().find(|line| line.starts_with("chilpa-api ="))?.split("rev = \"").nth(1)?.split('"').next()?;
     let checkouts = home.join("git/checkouts");
     for repo in std::fs::read_dir(checkouts).ok()?.flatten() {
         for rev in std::fs::read_dir(repo.path()).into_iter().flatten().flatten() {
+            // The folder has the short form of the revision as its name.
+            let name = rev.file_name().to_string_lossy().into_owned();
+            if name.is_empty() || !(pin.starts_with(&name) || name.starts_with(pin)) {
+                continue;
+            }
             let po = rev.path().join("crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po");
             if po.is_file() {
                 return Some(po);
@@ -167,6 +176,30 @@ fn every_text_our_crates_ask_for_is_in_the_korean_catalogue() {
     }
     assert!(wanted.len() > 1000, "only {} texts were read", wanted.len());
     let missing: Vec<&str> = wanted.difference(&korean).map(String::as_str).collect();
+    assert!(missing.is_empty(), "{} texts without Korean (add them to crates/chiltuipa/translations/ko/LC_MESSAGES/chilpa.po):\n{}", missing.len(), missing.join("\n"));
+}
+
+/// The settings page is made from Chilpa's own schema, so its texts are in no source of ours: a new pin can bring some.
+#[test]
+fn every_text_of_the_settings_page_is_in_the_korean_catalogue() {
+    let mut korean = BTreeSet::new();
+    catalogue(&std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("translations/ko/LC_MESSAGES/chilpa.po")).unwrap(), &mut korean);
+    let mut wanted = BTreeSet::new();
+    // Chilpa's Moods has no section on the page (`chilpa_chiltuipa_settings::read`).
+    for section in chilpa_api::settings_schema::SECTIONS.iter().filter(|s| s.id != "moods") {
+        wanted.insert(section.label);
+        for group in section.groups {
+            wanted.insert(group.title);
+            wanted.extend(group.settings.iter().flat_map(|s| [s.title, s.description, s.action]));
+        }
+    }
+    wanted.remove("");
+    // Names of services, which Chilpa does not translate either.
+    for name in ["Discogs", "Discord", "KuGou", "LRCLIB", "MusicBrainz", "NetEase", "QQ Music"] {
+        wanted.remove(name);
+    }
+    assert!(wanted.len() > 300, "only {} texts were read", wanted.len());
+    let missing: Vec<&str> = wanted.into_iter().filter(|text| !korean.contains(&text.replace('"', "\\\""))).collect();
     assert!(missing.is_empty(), "{} texts without Korean (add them to crates/chiltuipa/translations/ko/LC_MESSAGES/chilpa.po):\n{}", missing.len(), missing.join("\n"));
 }
 

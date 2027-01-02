@@ -2,7 +2,8 @@
 //! yes, and nothing of the listener's is lost, also when the upgrade is killed in the middle and run again.
 //!
 //! The library is one the released chiltuipa 0.2.0 wrote with Chilpa 0.1.5 (`fixtures/library-chilpa-0.1.5.sql`): songs,
-//! stars, a heart, plays and a playlist. The real program is asked on a pseudo-terminal, as it wants one, and the
+//! stars, a heart, plays and a playlist; and the same one as the released chiltuipa 0.5.1 raised it to the version of
+//! Chilpa 0.1.6 (`fixtures/library-chilpa-0.1.6.sql`). The real program is asked on a pseudo-terminal, as it wants one, and the
 //! database is read with the `sqlite3` program. Linux only, for the pseudo-terminal calls.
 #![cfg(target_os = "linux")]
 
@@ -22,6 +23,8 @@ use std::time::{Duration, Instant};
 const OLD: &str = include_str!("fixtures/library-chilpa-0.1.5.sql");
 /// The version of that library.
 const OLD_VERSION: &str = "60";
+const LAST: &str = include_str!("fixtures/library-chilpa-0.1.6.sql");
+const LAST_VERSION: &str = "72";
 
 /// 4000 more songs with stars, hearts, plays and places in the playlist, so that the upgrade takes long enough to be
 /// killed in the middle of it.
@@ -92,14 +95,18 @@ struct Home(PathBuf);
 
 impl Home {
     fn new(dir: PathBuf, music: &Path, more: &str) -> Home {
+        Home::with(dir, music, (OLD, OLD_VERSION), more)
+    }
+
+    fn with(dir: PathBuf, music: &Path, (library, number): (&str, &str), more: &str) -> Home {
         for folder in ["config", "data/chilpa", "cache", "state", "runtime"] {
             std::fs::create_dir_all(dir.join(folder)).unwrap();
         }
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(dir.join("runtime"), std::fs::Permissions::from_mode(0o700)).unwrap();
         let home = Home(dir);
-        sqlite(&home.library(), &format!("{}\n{more}", OLD.replace("@MUSIC@", music.to_str().unwrap())));
-        assert_eq!(version(&home.library()), OLD_VERSION);
+        sqlite(&home.library(), &format!("{}\n{more}", library.replace("@MUSIC@", music.to_str().unwrap())));
+        assert_eq!(version(&home.library()), number);
         home
     }
 
@@ -289,6 +296,73 @@ fn yes_raises_the_library_and_nothing_of_the_listener_is_lost() {
     let expected = [("Morning Field", "Anna Bell"), ("Stones", "夜の庭園"), ("Tides", "Old Harbour")];
     assert_eq!(records, expected.map(|(title, artist)| (title.to_string(), artist.to_string())));
     assert!(api.playlists().iter().any(|list| list.name == "Morning List"));
+}
+
+/// What the Mood plugin left in a library of version 72: what it heard in two songs, and two playlists, of which the
+/// listener gave one a name of their own.
+fn heard() -> String {
+    let vector = |song: usize| -> String { (0..1280).flat_map(|at| (((at * song) % 7) as f32 - 2.5).to_le_bytes()).map(|byte| format!("{byte:02x}")).collect() };
+    let heard = |song: usize| format!(
+        "INSERT INTO mood_features(track_id, analyzer, version, mood_happy, mood_sad, mood_relaxed, mood_aggressive, mood_party, danceability, embedding, analyzed_at)
+         VALUES ({song}, 'app.chilpa.mood', 1, 0.5, 0.25, 0.75, 0.125, 0.5, 0.25, x'{}', 1798651300);", vector(song));
+    format!("{}\n{}
+INSERT INTO playlists(id, source_id, external_id, name, created_at, updated_at) VALUES
+  (901, 1, 'app.chilpa.mood:relaxed', 'Relaxed', 1798651301, 1798651301), (902, 1, 'app.chilpa.mood:happy', 'For the kitchen', 1798651301, 1798651302);
+INSERT INTO playlist_tracks(playlist_id, position, track_id, external_id, source_id) SELECT 901, id, id, external_id, 1 FROM tracks WHERE id IN (1, 2);
+INSERT INTO playlist_tracks(playlist_id, position, track_id, external_id, source_id) SELECT 902, id, id, external_id, 1 FROM tracks WHERE id = 2;", heard(1), heard(2))
+}
+
+#[test]
+fn a_library_of_chilpa_0_1_6_is_raised_with_what_mood_heard_and_a_song_of_it_plays() {
+    let room = common::room("chiltuipa-old", "last");
+    let home = Home::with(room.dir.join("home"), &room.dir.join("music"), (LAST, LAST_VERSION), &heard());
+    music(&home);
+    let before = kept(&home.library());
+    for row in ["stars|1|5|", "heart|1|", "play|6|", "in playlist|1|2|", "playlist|901|Relaxed|", "in playlist|901|1|", "playlist|902|For the kitchen|"] {
+        assert!(before.lines().any(|line| line.starts_with(row)), "{row} is not in the library from before:\n{before}");
+    }
+    let bytes = files(&home.folder());
+
+    let (code, said) = home.outputs();
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains(&format!("library version {LAST_VERSION}")) && said.contains("chiltuipa --upgrade-library"), "{said}");
+    assert_same_files(&bytes, &files(&home.folder()), "a plain start");
+
+    let (status, said) = home.upgrade(Some("yes"), None);
+    assert_eq!(status.code(), Some(0), "{said}");
+    assert_eq!(version(&home.library()), SCHEMA_WE_NEED.to_string());
+    assert_kept(&before, &kept(&home.library()), "after the upgrade");
+    let copy = chiltuipa::overlay::before_upgrade(&home.library());
+    assert_eq!(version(&copy), LAST_VERSION);
+    assert_kept(&before, &kept(&copy), "in the copy from before");
+    let scores = "SELECT track_id, {} , analyzed_at FROM {} ORDER BY track_id;";
+    let moods = |db: &Path, columns: &str, table: &str| sqlite(db, &scores.replacen("{}", columns, 1).replacen("{}", table, 1));
+    let was = moods(&copy, "mood_happy, mood_sad, mood_relaxed, mood_aggressive, mood_party, danceability", "mood_features");
+    assert_eq!(was.lines().count(), 2, "{was}");
+    assert_eq!(was, moods(&home.library(), "happy, sad, relaxed, aggressive, party, danceability", "sonic_results"), "what Mood heard");
+
+    // The program opens it, and one of its songs is heard to the end: one play more, and all from before is there.
+    common::set_profile(&home.0);
+    let mut api = chiltuipa::services::new_facade();
+    let mut lists: Vec<String> = api.playlists().into_iter().map(|list| list.name).collect();
+    lists.sort();
+    assert_eq!(lists, ["For the kitchen", "Morning List", "Relaxed"]);
+    api.use_output("file:capture", false);
+    let song = sqlite(&home.library(), "SELECT external_id FROM tracks WHERE id = 1;").trim().to_string();
+    api.play_from(&[song], 0);
+    let until = Instant::now() + Duration::from_secs(60);
+    let plays = || sqlite(&home.library(), "SELECT count(*) FROM play_events;").trim().parse::<u32>().unwrap();
+    let old = before.lines().filter(|line| line.starts_with("play|")).count() as u32;
+    while plays() == old {
+        assert!(Instant::now() < until, "the song was never written down as played: {}", api.now_playing().error);
+        api.poll();
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let after = kept(&home.library());
+    let gone: Vec<&str> = before.lines().filter(|line| !after.lines().any(|now| now == *line)).collect();
+    assert!(gone.is_empty(), "{gone:?}");
+    drop(api);
+    assert_eq!(home.outputs().0, Some(0), "the start after it");
 }
 
 #[test]

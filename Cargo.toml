@@ -8,22 +8,22 @@ license = "MIT"
 rust-version = "1.96"
 
 [workspace.dependencies]
-chilpa-api = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
-chilpa-cast = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
-chilpa-dirs = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
-chilpa-i18n = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
-chilpa-stream = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
+chilpa-api = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193", version = "0.1.7" }
+chilpa-cast = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193", version = "0.1.7" }
+chilpa-dirs = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193", version = "0.1.7" }
+chilpa-i18n = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193", version = "0.1.7" }
+chilpa-stream = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193", version = "0.1.7" }
 
 # Chilpa's own [patch.crates-io] is not read from a git dependency, so the same
 # five vendored crates are named here, at the same commit. Chilpa also patches
 # qt-build-utils, which only its Qt window uses and chilpa-api does not link.
 # The job "pin agrees" checks that the pin and this list stay in step with Chilpa.
 [patch.crates-io]
-oxideav-core = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086" }
-symphonia-format-isomp4 = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086" }
-symphonia-format-ogg = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086" }
-rupnp = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086" }
-ureq-proto = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086" }
+oxideav-core = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193" }
+symphonia-format-isomp4 = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193" }
+symphonia-format-ogg = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193" }
+rupnp = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193" }
+ureq-proto = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193" }
 
 # Linking the test programs with full debug information was killed by the kernel
 # at an 8 GB memory limit, because the engine of Chilpa is linked into each of
@@ -58,6 +58,10 @@ opt-level = 3
 [profile.dev.package.chilpa-chiltuipa-voices]
 opt-level = 3
 
+# And for the mixer, whose time on 64-bit ARM is measured in a test too.
+[profile.dev.package.chilpa-chiltuipa-mixer]
+opt-level = 3
+
 # crossterm 0.29 reads a mouse report with `column - 1` on a u16: a report whose column or row is 0
 # (`ESC [ < 0 ; 0 ; 0 M`) panics in a build with overflow checks and wraps to 65535 in a release
 # build, where the window ignores it. Reports come in on stdin, so anything that reaches it can send one
@@ -72,4 +76,15 @@ overflow-checks = false
 # The judge of DJ mode calculates for minutes of sound in its tests; without this its 40 pairs take many times as long.
 # scripts/patches/chilpa-chiltuipa-dj-judge/cargo.toml carries the same lines into Chilpa's Cargo.toml.
 [profile.dev.package.chilpa-chiltuipa-dj-judge]
+opt-level = 3
+
+# The U-Net, FFT and resampler of the voice separator are nearly all arithmetic, and most of the
+# U-Net time sits in matrixmultiply::sgemm: without optimisation for both crates, three tests in
+# tests/separator.rs ran past the 120 s per-test limit on Windows and one timed out once on macOS
+# (even with only chilpa-chiltuipa-separate optimised, tests/network.rs took 21.6 s on Linux). The
+# checks for overflow and the debug assertions stay on.
+[profile.dev.package.chilpa-chiltuipa-separate]
+opt-level = 3
+
+[profile.dev.package.matrixmultiply]
 opt-level = 3

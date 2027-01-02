@@ -223,8 +223,8 @@ impl App {
 
     /// Whether the listener gave this letter to an action in the keymap editor.
     pub(super) fn bound_by_hand(&self, letter: char) -> bool {
-        let own = self.api.preference("ui.keys.own").and_then(|text| serde_json::from_str::<std::collections::HashMap<String, Value>>(&text).ok()).unwrap_or_default();
-        own.values().any(|key| key.as_str() == Some(letter.to_string().as_str()))
+        let own = self.api.preference(super::OWN_KEYS).and_then(|text| serde_json::from_str::<std::collections::HashMap<String, Value>>(&text).ok()).unwrap_or_default();
+        own.iter().any(|(id, key)| !super::NO_KEY_HERE.contains(&id.as_str()) && key.as_str() == Some(letter.to_string().as_str()))
     }
 
     /// Closes what is open over the page; with nothing open, goes back one page.
@@ -255,7 +255,10 @@ impl App {
     pub(super) fn pressed
 (&mut self, scope: Scope, event: &KeyEvent) -> Pressed {
         match keys::to_qt(event) {
-            Some(key) => self.api.key_pressed_in(scope, key.key, key.modifiers, &key.text, false),
+            Some(key) => match self.api.key_pressed_in(scope, key.key, key.modifiers, &key.text, false) {
+                Pressed::Run(id) if super::NO_KEY_HERE.contains(&id) => Pressed::Pass,
+                pressed => pressed,
+            },
             None => Pressed::Pass,
         }
     }

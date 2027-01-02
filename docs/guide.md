@@ -55,16 +55,16 @@ To remove a library folder, press `T`, select it, and press `d`. Desktop Chilpa 
 
 ## Update
 
-**Update desktop Chilpa and chiltuipa together.** chiltuipa 0.5.1 is built on Chilpa 0.1.6, and Chilpa 0.1.6 keeps its library in a new format (library version 72). The two programs share one library, so they have to speak the same version: with desktop Chilpa 0.1.5 or older, 0.3.0 asks first (below); once the library is version 72, Chilpa 0.1.5 and chiltuipa 0.2.0 no longer open it, and say to update. Both programs in one step: `sudo dnf update` (Fedora) or the install command of your system for each of them.
+**Update desktop Chilpa and chiltuipa together.** Since 0.5.2 chiltuipa is built on Chilpa 0.1.7, and Chilpa 0.1.7 keeps its library in a new format (library version 76). The two programs share one library, so they have to speak the same version: with a library of desktop Chilpa 0.1.6 or older, chiltuipa asks first (below); once the library is version 76, Chilpa 0.1.6 and chiltuipa 0.5.1 no longer open it, and say to update. Both programs in one step: `sudo dnf update` (Fedora) or the install command of your system for each of them.
 
-**What the library question means.** If your library is still from an older Chilpa (chiltuipa 0.2.0 and Chilpa 0.1.5 make version 60), chiltuipa 0.3.0 does not start and changes nothing: it says so and offers two ways on.
+**What the library question means.** If your library is still from an older Chilpa (chiltuipa 0.3.0 to 0.5.1 and Chilpa 0.1.6 make version 72, chiltuipa 0.2.0 and Chilpa 0.1.5 version 60), chiltuipa does not start and changes nothing: it says so and offers two ways on.
 
-1. Start the desktop Chilpa 0.1.6 or newer once. It raises the library itself.
+1. Start the desktop Chilpa 0.1.7 or newer once. It raises the library itself.
 2. Close desktop Chilpa and run `chiltuipa --upgrade-library`. It says which version your library has, where the copy will lie, and asks: "Type yes to go on:". Anything but `yes` leaves everything as it was. With `yes` the library is raised once, which can take a moment on a big one, and the program ends with "Start chiltuipa again."
 
-Your ratings, hearts, plays and playlists are in the library and come over with it. The library is raised once; it is never raised a second time, and a library of a newer Chilpa than this chiltuipa knows is never written to (the message says to update chiltuipa).
+Your ratings, hearts, plays and playlists are in the library and come over with it. What the Mood plugin found out about your songs comes over too, and the playlists it made stay, as ordinary playlists of yours. The library is raised once for each new format, and a library of a newer Chilpa than this chiltuipa knows is never written to (the message says to update chiltuipa).
 
-**Where the copy lies.** Before the library is raised, a copy of it is kept beside it, named `library.db.before-upgrade`: `~/.local/share/chilpa/library.db.before-upgrade` for the rpm, the deb and the archive, `~/.var/app/io.github.chiltuipa.Chiltuipa/data/chilpa/library.db.before-upgrade` for the Flatpak. It is a whole copy and takes as much room as the library. To go back to Chilpa 0.1.5 and chiltuipa 0.2.0, close every program, put the copy in place of `library.db` and install the older versions; whatever you did after the update (plays, ratings, new music) is not in the copy. If the disk is full the upgrade says so and stops; nothing is lost, free room and run it again. If an upgrade was broken off in the middle and run again, a second copy may lie there with the old version in its name, `library.db.before-upgrade-60`: that is the one from before the first try, and the one to put back for an older Chilpa.
+**Where the copy lies.** Before the library is raised, a copy of it is kept beside it, named `library.db.before-upgrade`: `~/.local/share/chilpa/library.db.before-upgrade` for the rpm, the deb and the archive, `~/.var/app/io.github.chiltuipa.Chiltuipa/data/chilpa/library.db.before-upgrade` for the Flatpak. It is a whole copy and takes as much room as the library. To go back to Chilpa 0.1.6 and chiltuipa 0.5.1, close every program, put the copy in place of `library.db` and install the older versions; whatever you did after the update (plays, ratings, new music) is not in the copy. If the disk is full the upgrade says so and stops; nothing is lost, free room and run it again. If an upgrade was broken off in the middle and run again, a second copy may lie there with the old version in its name, `library.db.before-upgrade-72`: that is the one from before the first try, and the one to put back for an older Chilpa.
 
 **The Flatpak** has its own application ID since 0.2.0 and its own library; see [I have the old Flatpak](#i-have-the-old-flatpak-before-020).
 
@@ -199,7 +199,7 @@ Tested in the container, accepted and written to the settings file, except where
 | `playback.keepQueue` | `true`, `false` | `true` | Reopen the queue where you left it. |
 | `keymap` | `vi`, `letters`, `default` | `vi` in chiltuipa | The keymap; see [Keys](#keys). |
 
-In the program, Tab after `:set ` cycles through the matching keys Chilpa knows (type a prefix such as `:set playback.` to narrow the list). Many are about the desktop window and do nothing here; chiltuipa says "cannot be changed from the console version" for those it cannot apply.
+In the program, Tab after `:set ` cycles through the matching keys Chilpa knows (type a prefix such as `:set playback.` to narrow the list). Many are about the desktop window and do nothing here; chiltuipa says "cannot be changed from the console version" for those it cannot apply. The settings of Chilpa's Moods (`moods.`) are neither listed nor changed here: Moods runs in the desktop Chilpa only, and `:set` says so.
 
 ## Choose the sound output
 
@@ -467,6 +467,7 @@ Type `:`. Tab completes. A short beginning runs the one command that begins so (
 | `:playlist new NAME` | make an empty playlist (`c` on the list of playlists) |
 | `:playlist rename NAME` | rename the open or selected playlist (`e` opens the line with the current name); local playlists can be undone with `u`, server playlists send the rename to the server |
 | `Alt+↑` / `Alt+↓`, `d` / `Delete`, `u`, `U` on an open playlist | move the song under the cursor up or down, take it out, undo the last edit of a local playlist, or make it again (`U`), on the page of the playlist that was edited last (only in the playlist's own order; press `O` to return to it if sorted). The same actions are in the `o` menu of the row |
+| `:playlist doubles`, `:playlist gone`, `:playlist sort`, `:playlist merge NAME`, `:playlist split NAME` | tidy up the open playlist; see [Tidy up a playlist](#tidy-up-a-playlist) |
 | `:playlist import FILE` | make a playlist from a playlist file (`.m3u`, `.m3u8`); see [Playlist files](#playlist-files) |
 | `:playlist export FILE` | write the open or selected playlist to a file: `.m3u8` (added when you give no ending) or `.m3u`, and also `.xspf` and `.json`. It writes over no file and into no music folder of the library unless you say `:playlist export! FILE` |
 | `:playlist add` | choose a playlist for the track or record under the cursor (`P`, or "Add to playlist" in the track menu); type to narrow the list, or type a new name to make one |
@@ -520,6 +521,28 @@ What to know:
 - When another program changed the playlist since the page was read, the page is read again and nothing is changed.
 - A song that the library does not hold can stand in a playlist once; the line says when one was already there.
 - In very long playlists one change is limited, because Chilpa writes the whole playlist for each song that moves alone (with 10,000 songs, about 100 such songs; a block that moves past a few others counts only those few). The line says so.
+
+### Tidy up a playlist
+
+These work on the open playlist. What they change is undone with `u`.
+
+| Command | What it does |
+|---|---|
+| `:playlist doubles` | marks every song that stands in the playlist further up already; `d` takes the marked ones out, and where it cannot, the line only says how many are marked |
+| `:playlist gone` | lists the songs whose files are no longer on this computer, with their places, and marks them; `d` takes them out |
+| `:playlist sort` | keeps the order that is shown: choose one with `O` (title, artist, album and so on), then this makes it the playlist's own |
+| `:playlist merge NAME` | adds the songs of another playlist at the end, without those that are there; the other playlist stays as it is. Capital letters count only when two names differ in nothing else |
+| `:playlist split NAME` | moves the marked songs, or all from the cursor to the end, into a new playlist |
+
+What to know:
+
+- A double is the same file twice. The same recording from two albums is two songs, and both stay.
+- `gone` looks at the disk itself, so it needs no new reading of the folders, and songs of a folder you took out of the library are not gone while their files are there. Of a track in a disc image or a cue sheet it looks for the image or the sheet.
+- While a disk or a network folder is not connected, its files are not found and all its songs count as gone: connect it first. A file that is there but cannot be read is not gone. When a network folder does not answer for 30 seconds, the line says so and nothing is marked; the window can be used meanwhile.
+- Songs of a music server or a plugin are never listed.
+- `u` after a split brings the songs back and leaves the new playlist too.
+- `sort` and `split` are for your own playlists. In those of a music server `doubles` marks only: when a marked song stays in the playlist once, take its doubles out one at a time.
+- A playlist of more than about 1,000 songs may be too long for `sort`, and the line says so. Mark all its songs in the order shown (`x` on the first, `v` on the last), copy them with `C` and paste them with `V` into a new playlist.
 
 ### Playlist files
 
@@ -694,7 +717,7 @@ chiltuipa and desktop Chilpa can run at the same time, open or in the tray. chil
 
 Limits: the media keys and the media widget (the MPRIS name) go to the program started last, and the other one loses them (the name is requested with zbus's default flags, which allow replacement; seen with Chilpa 0.1.5 on a private bus in both start orders, nothing crashed); if both save the queue or the resume places, the last to save wins; if both programs renew the same sign-in in the same second, a service may ask you to sign in again. A second chiltuipa on the same profile says "Chiltuipa is already running in another terminal. Close it there with :qa." and ends (an older build, which still asks the session bus, says "Chilpa is already open" instead: update every chiltuipa).
 
-If Chilpa's library is from an older Chilpa than this chiltuipa needs (before Chilpa 0.1.6, library version 72), chiltuipa does not start and says so, and nothing is changed. Two ways on: start the desktop Chilpa 0.1.6 or newer once, it updates the library itself; or run `chiltuipa --upgrade-library`, which tells where the copy of the library will lie (`library.db.before-upgrade`, beside `library.db`), asks first, refuses while Chilpa runs, and ends with "Start chiltuipa again." after Chilpa's own upgrade. An older desktop Chilpa (before 0.1.6) refuses an upgraded library and asks to update; to go back to it, close Chilpa and put the copy in place of `library.db`. A library from a newer Chilpa than this chiltuipa knows is never written to: the message says to update chiltuipa.
+If Chilpa's library is from an older Chilpa than this chiltuipa needs (before Chilpa 0.1.7, library version 76), chiltuipa does not start and says so, and nothing is changed. Two ways on: start the desktop Chilpa 0.1.7 or newer once, it updates the library itself; or run `chiltuipa --upgrade-library`, which tells where the copy of the library will lie (`library.db.before-upgrade`, beside `library.db`), asks first, refuses while Chilpa runs, and ends with "Start chiltuipa again." after Chilpa's own upgrade. An older desktop Chilpa (before 0.1.7) refuses an upgraded library and asks to update; to go back to it, close Chilpa and put the copy in place of `library.db`. A library from a newer Chilpa than this chiltuipa knows is never written to: the message says to update chiltuipa.
 
 ### "chiltuipa needs a terminal"
 
@@ -818,3 +841,14 @@ Only terminals that hand their text to the desktop's accessibility service (AT-S
 Chiltuipa is built to be usable without seeing colours, with the keyboard alone and with a screen reader, as part of every feature and not as an extra at the end. It is tested with Orca; WCAG 2.1 AA (which also covers Section 508) is the measure where it fits a terminal. Everything works from the keyboard alone, in three sets of keys, and without any colour (`NO_COLOR`), which a test checks. A machine test runs a real screen reader, Orca, on every page and checks what is spoken ([screen reader bench](screen-reader-bench.md)); what is known to be missing is in the [known limits](known-limits.md#screen-readers).
 
 Only Orca in one terminal (VTE) was tested; braille displays and other screen readers were not. If you use one of these with a screen reader, please say what happened [in the accessibility issue](https://github.com/chiltuipa/chiltuipa/issues/26).
+
+## DJ models
+
+This repository prepares chiltuipa's packages to carry the DJ models so that DJ mode can play without a download after installation once `:dj` is connected to the lookup crate (`chilpa-chiltuipa-dj-models`):
+
+- On rpm and deb systems the models are placed in the separate `chiltuipa-dj-models` package. `chiltuipa` recommends it so it installs by default once a repository carries it. COPR does not build `chiltuipa-dj-models` yet (it stays off until a model release asset is published); when installing a future release's downloaded `.deb` or `.rpm` file directly, pass its `chiltuipa-dj-models` file on the same install command.
+- On Arch, AppImage, Flatpak and Homebrew the packages are wired to carry the models inside or beside the program (including `share/chiltuipa/models/` beside the unpacked plain Linux archive). The macOS and Windows downloads do not carry them yet.
+
+The default set holds the beat model (`small0.ckpt`, ~8.1 MiB), the voice model (`frame_mn10_strong_1.pt`, ~14.8 MiB) and the four-part voice separator (`scformer-4stem-8s-int8.onnx`, ~47.2 MiB, optimized by `scripts/convert-scformer.py`; repeatability is verified from an already-exported fp32 ONNX, and from-checkpoint export checks the same pinned SHA-256). For computers with little memory, the Spleeter two-part separator (`spleeter-2stems-f16.bin`, ~37.5 MiB) replaces SC-Former (its converter script `scripts/convert-spleeter.py` comes with pull request #526).
+
+The lookup crate checks `CHILTUIPA_MODELS_DIR` first, then the package data folder (`/usr/share/chiltuipa/models` on Linux, `<prefix>/share/chiltuipa/models` on macOS and in Flatpak or AppImage, `%ProgramData%\chiltuipa\models` on Windows), then `<exe_dir>/share/chiltuipa/models` (for the unpacked plain Linux archive), and finally `models/` beside the program. Its missing-model message returns one plain sentence naming `chiltuipa-dj-models`. `:dj` is not yet wired to this crate in the player program, and no published release asset holds the models yet.

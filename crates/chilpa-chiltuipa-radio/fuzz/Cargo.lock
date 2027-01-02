@@ -130,8 +130,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-i18n"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 
 [[package]]
 name = "chilpa-radio-fuzz"
@@ -143,8 +143,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-stream"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "base64 0.22.1",
  "chilpa-i18n",

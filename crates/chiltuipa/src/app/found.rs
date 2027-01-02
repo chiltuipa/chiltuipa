@@ -672,7 +672,7 @@ mod one_row {
     }
 
     fn file(id: i64, title: &str, album: &str, secs: u64, tier: chilpa_api::Tier, bits: Option<u8>, rate: u32) -> (Item, bool) {
-        let quality = chilpa_api::Quality { format: String::new(), bits, rate_hz: Some(rate), tier };
+        let quality = chilpa_api::Quality { format: String::new(), bits, rate_hz: Some(rate), kbps: None, tier };
         let row = chilpa_api::TrackRow { id, path: format!("/m/{id}.flac"), title: title.into(), artist: "Moth Band".into(), album: album.into(), album_id: 0, disc: 1, number: 1, duration_ms: secs * 1000, plays: 0, quality, bit_depth: bits, artwork_path: String::new(), available: true, composer: String::new(), disc_subtitle: String::new(), work: String::new(), composer_target: String::new(), groups: None, explicit: None, ai_generated: None, credits: None, position: String::new(), root_work_id: 0, section: String::new() };
         (Item::Track { row, key: String::new() }, true)
     }

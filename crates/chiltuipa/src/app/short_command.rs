@@ -50,6 +50,29 @@ pub fn cautious(word: &str) -> bool {
     CAUTIOUS.contains(&word)
 }
 
+/// The place of the desktop that this window does not keep: where the playing song was started from.
+const NOT_A_PLACE_HERE: &str = "go source";
+/// Chilpa offers this many words at most, the first ones in the alphabet.
+const OFFERED: usize = 20;
+
+/// What Chilpa offers for the typed text, without the place that is not here and the settings of Moods, which `:set`
+/// refuses (`services::refused`). In a full list that place has pushed
+/// one word out (`queue`, on the empty line): the next word in the alphabet comes back for it.
+pub(super) fn chilpa_choices(api: &mut chilpa_api::Chilpa, typed: &str) -> Vec<String> {
+    let mut ask = |text: &str| serde_json::from_str::<Vec<String>>(&api.command_complete_json(text)).unwrap_or_default();
+    let mut choices = ask(typed);
+    let given = choices.len();
+    choices.retain(|c| c != NOT_A_PLACE_HERE);
+    if given == OFFERED && choices.len() < given {
+        let last = choices.last().cloned().unwrap_or_default();
+        let first = last.chars().next().unwrap_or('a');
+        let next = (first..='z').find_map(|letter| ask(&letter.to_string()).into_iter().find(|c| *c > last && c != NOT_A_PLACE_HERE));
+        choices.extend(next);
+    }
+    choices.retain(|c| !c.strip_prefix("set ").is_some_and(|key| key.starts_with(crate::overlay::MOODS)));
+    choices
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

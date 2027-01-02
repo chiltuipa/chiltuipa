@@ -51,6 +51,7 @@ mod queue_edit;
 mod marking;
 mod playlist_edit;
 pub mod playlist_files;
+mod playlist_tidy;
 pub mod playlists;
 mod playback;
 pub mod radio;
@@ -86,7 +87,7 @@ pub(crate) use playback::{look_at_speaker, speaker_told};
 pub use blacklist::{BlockMarks, Blocks, Entry as BlockedEntry};
 pub use folders::{Folders, Line as FolderLine};
 pub use found::place as found_place;
-pub use help::{key_rows, KeyRow, NOT_HERE};
+pub use help::{key_rows, KeyRow, NOT_HERE, NO_KEY_HERE};
 pub use mouse::{area_of, Capture, Release};
 pub(crate) use home_view::VIRTUAL_X;
 pub use state::{CommandLine, Item, Menu, Page, Playing, Rows, Sheet, Verdict};
@@ -97,6 +98,8 @@ use std::time::Instant;
 
 /// The keymap a console starts with until the listener chooses one.
 const KEYMAP: &str = "ui.keys.keymap";
+/// The keys the listener gave to actions, in Chilpa or here.
+const OWN_KEYS: &str = "ui.keys.own";
 /// Rows read from the library at a time.
 const PAGE: usize = 128;
 /// The part of a record that is its whole disc in one file.
@@ -371,6 +374,10 @@ pub struct App {
     opening: open::Opening,
     /// A playlist file that is being read (`playlist_files.rs`).
     importing: Option<playlist_files::Importing>,
+    /// The look for the files of a playlist, until all have answered (`playlist_tidy.rs`).
+    gone_look: Option<playlist_tidy::GoneLook>,
+    /// How long that look waits for the next answer of the disk. A test sets it.
+    pub gone_patience: std::time::Duration,
     /// What `play_words.rs` keeps: the theme that plays, and the question about the words.
     pub(super) play: play_words::PlayWords,
     /// Active first-start animation (`0.5.0` "sharpen", or `:intro NAME`).
@@ -390,6 +397,29 @@ fn route(screen: Screen, id: i64, key: &str) -> Route {
     Route { screen, id, key: key.to_string() }
 }
 
+/// The keys this window starts with. Changing them through the facade also writes them down, and the desktop
+/// reads the same settings; what the listener chose is put back as it was.
+fn start_keys(api: &mut Chilpa) {
+    let chosen = api.preference(KEYMAP).unwrap_or_default();
+    let own = api.preference(OWN_KEYS).unwrap_or_default();
+    let given: HashMap<String, serde_json::Value> = serde_json::from_str(&own).unwrap_or_default();
+    let without: Vec<&str> = NO_KEY_HERE.into_iter().filter(|id| given.contains_key(*id)).collect();
+    // Vi unless the listener chose a keymap.
+    if chosen.is_empty() {
+        api.keys_command("keymap", "vi");
+    }
+    // A key given in the desktop to an action without a key here would take it from the action that has it here.
+    for id in &without {
+        api.keys_command("reset", id);
+    }
+    if chosen.is_empty() {
+        api.remember_preference(KEYMAP, "");
+    }
+    if !without.is_empty() {
+        api.remember_preference(OWN_KEYS, &own);
+    }
+}
+
 impl App {
     pub fn new(api: Chilpa, terminal: Terminal, every_key: bool) -> App {
         App::with_playback(api, terminal, every_key, Playback::Own)
@@ -397,13 +427,7 @@ impl App {
 
     pub fn with_playback(mut api: Chilpa, terminal: Terminal, every_key: bool, playback: Playback) -> App {
         let _keep = crate::services::Keeping::new();
-        // Vi unless the listener chose a keymap. Choosing one through the
-        // facade also writes it down, and the desktop reads the same
-        // setting; it is put back to "never chosen".
-        if api.preference(KEYMAP).is_none_or(|chosen| chosen.is_empty()) {
-            api.keys_command("keymap", "vi");
-            api.remember_preference(KEYMAP, "");
-        }
+        start_keys(&mut api);
         let volume_notice = volume_start::check(&mut api);
         let config = Config::load();
         // Home first, unless the albums were chosen; the same tabs follow either way.
@@ -577,6 +601,8 @@ impl App {
             reading: None,
             opening: Default::default(),
             importing: None,
+            gone_look: None,
+            gone_patience: playlist_tidy::PATIENCE,
             play: Default::default(),
             intro: None,
             intro_line: String::new(),

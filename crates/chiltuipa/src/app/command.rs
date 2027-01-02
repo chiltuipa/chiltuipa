@@ -36,7 +36,7 @@ pub const PAGES: &[NamedPage] = &[
 ];
 
 /// The command words that are this window's own.
-const OWN_COMMANDS: &[&str] = &["add ", "block genre ", "boss", "detach", "discover again", "discover off", "discover on", "headless", "icons", "icons off", "icons on", "infinite off", "infinite on", "infinite", "intro ", "intro", "keyline off", "keyline on", "language ", "lyrics follow", "lyrics reject", "lyrics source", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "play ", "playlist add", "playlist delete", "playlist export ", "playlist import ", "playlist new ", "playlist play", "playlist rename ", "q", "qa", "quit", "radio ", "restart", "skipsilent off", "skipsilent on", "sleep end", "source icon", "source off", "source word", "start albums", "start home", "stopafter off", "stopafter on", "stopafter", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme borland", "theme bunny", "theme chilpa", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme reload", "theme ribbon", "theme terminal", "theme turbo", "unblock genre "];
+const OWN_COMMANDS: &[&str] = &["add ", "block genre ", "boss", "detach", "discover again", "discover off", "discover on", "headless", "icons", "icons off", "icons on", "infinite off", "infinite on", "infinite", "intro ", "intro", "keyline off", "keyline on", "language ", "lyrics follow", "lyrics reject", "lyrics source", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "play ", "playlist add", "playlist delete", "playlist doubles", "playlist export ", "playlist gone", "playlist import ", "playlist merge ", "playlist new ", "playlist play", "playlist rename ", "playlist sort", "playlist split ", "q", "qa", "quit", "radio ", "restart", "skipsilent off", "skipsilent on", "sleep end", "source icon", "source off", "source word", "start albums", "start home", "stopafter off", "stopafter on", "stopafter", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme borland", "theme bunny", "theme chilpa", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme reload", "theme ribbon", "theme terminal", "theme turbo", "unblock genre "];
 
 impl App {
     pub(super) fn open_command(&mut self, initial: &str) {
@@ -54,7 +54,7 @@ impl App {
         line.error.clear();
         line.hint.clear();
         line.choice = None;
-        let mut choices: Vec<String> = serde_json::from_str(&self.api.command_complete_json(&line.text)).unwrap_or_default();
+        let mut choices = short_command::chilpa_choices(&mut self.api, &line.text);
         // The window's own words: Chilpa's :q closes a tab and :qa leaves.
         let typed = line.text.trim_start();
         choices.retain(|c| !matches!(c.trim(), "q" | "qa"));
@@ -218,9 +218,11 @@ impl App {
             return;
         }
         // Chilpa takes `:SET` and `:/set` for `:set` too: ask again once it has read the line (#319).
-        if result["action"] == "settings.set" && crate::services::held_off(result["key"].as_str().unwrap_or_default()) {
-            line.error = crate::services::reason();
-            return;
+        if result["action"] == "settings.set" {
+            if let Some(why) = crate::services::refused(result["key"].as_str().unwrap_or_default()) {
+                line.error = why;
+                return;
+            }
         }
         self.command = None;
         let action = result["action"].as_str().unwrap_or_default().to_string();
@@ -269,6 +271,11 @@ impl App {
                 (":playlist add".to_string(), crate::lang::t("Choose a playlist for the track or record under the cursor (P)")),
                 (":playlist play".to_string(), crate::lang::t("Play the open playlist, or the one under the cursor")),
                 (":playlist delete".to_string(), crate::lang::t("Delete the open playlist, or the one under the cursor, after one question (D)")),
+                (":playlist doubles".to_string(), crate::lang::t("Mark the songs that stand in the open playlist more than once; d takes them out")),
+                (":playlist gone".to_string(), crate::lang::t("List the songs of the open playlist whose files are gone, and mark them")),
+                (":playlist sort".to_string(), crate::lang::t("Keep the order that is shown (O) as the open playlist's own")),
+                (":playlist merge name".to_string(), crate::lang::t("Add the songs of another playlist to the open one, without those it has")),
+                (":playlist split name".to_string(), crate::lang::t("Move the marked songs, or all from the cursor on, into a new playlist")),
                 (":playlist import file".to_string(), crate::lang::t("Make a playlist from a playlist file (.m3u, .m3u8), and say which songs were not found")),
                 (":playlist export file".to_string(), crate::lang::t("Write the open playlist, or the one under the cursor, to a file (.m3u8 or .m3u); export! writes over a file that is there")),
                 (":infinite on | off".to_string(), crate::lang::translate(&self.api.t("Infinite play on or off; without a word it switches"))),
@@ -337,8 +344,9 @@ impl App {
                 self.restart_command();
                 Some(Ok(()))
             }
-            // The two switches of Chilpa's online services are held off here; a change would be written into the shared file (#319).
-            "set" if crate::services::held_off(rest.split(|c: char| c.is_whitespace() || c == '=').next().unwrap_or_default()) => Some(Err(crate::services::reason())),
+            // The two switches of Chilpa's online services are held off here; a change would be written into the shared file
+            // (#319). What belongs to Chilpa's Moods is the desktop's.
+            "set" => crate::services::refused(rest.split(|c: char| c.is_whitespace() || c == '=').next().unwrap_or_default()).map(Err),
             "tabclose" | "tabc" if rest.is_empty() => {
                 self.run("nav.closeTab", &Value::Null);
                 Some(Ok(()))

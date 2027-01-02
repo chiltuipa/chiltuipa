@@ -7,6 +7,8 @@
 #   makes the source rpm and sets pkg_version, pkg_release and commit below.
 #   packaging/build.sh: "rpmbuild --with prebuilt", the program built beforehand.
 %bcond_with prebuilt
+# dj_models: build the separate chiltuipa-dj-models noarch subpackage when model files are staged.
+%bcond_with dj_models
 # legacy: the package for systems whose own SQLite is too old (RHEL, AlmaLinux, Rocky 9). The program stays in
 # /usr/lib/chiltuipa with a SQLite of its own next to it, started by a small script at /usr/bin/chiltuipa; nothing of the
 # system is replaced. Only with --with prebuilt (the program built on AlmaLinux 9 by packaging/inside/old.sh).
@@ -36,6 +38,7 @@ Requires:       (sqlite-libs >= 3.38 or libsqlite3-0 >= 3.38)
 %global __requires_exclude ^libsqlite3\\.so
 %endif
 Recommends:     bubblewrap
+Recommends:     chiltuipa-dj-models
 Obsoletes:      chilpa-tui < 0.1.1
 Provides:       chilpa-tui = %{version}-%{release}
 %if %{with prebuilt}
@@ -66,13 +69,13 @@ Source0:        %{name}-%{commit}.tar.gz
 %if 0%{?suse_version}
 BuildRequires:  rust cargo gcc gcc-c++ clang clang-devel cmake nasm pkgconf-pkg-config
 BuildRequires:  alsa-devel libjack-devel libpulse-devel pipewire-devel
-BuildRequires:  dbus-1-devel libopenssl-devel sqlite3-devel make perl git-core jq binutils
+BuildRequires:  dbus-1-devel libopenssl-devel sqlite3-devel make perl git-core jq binutils curl
 BuildRequires:  desktop-file-utils hicolor-icon-theme
 Requires:       hicolor-icon-theme
 %else
 BuildRequires:  rust cargo gcc gcc-c++ clang clang-devel cmake nasm pkgconf-pkg-config
 BuildRequires:  alsa-lib-devel pipewire-jack-audio-connection-kit-devel pulseaudio-libs-devel pipewire-devel
-BuildRequires:  dbus-devel openssl-devel sqlite-devel make perl-core git-core jq binutils
+BuildRequires:  dbus-devel openssl-devel sqlite-devel make perl-core git-core jq binutils curl
 BuildRequires:  desktop-file-utils
 %endif
 %endif
@@ -80,6 +83,18 @@ BuildRequires:  desktop-file-utils
 %description
 A music player for your terminal: library, search, queue and playback.
 It has its own program name, chiltuipa.
+
+%if %{with dj_models}
+%package dj-models
+Summary:        Pre-trained models for chiltuipa DJ mode
+BuildArch:      noarch
+License:        MIT
+
+%description dj-models
+Beat, voice and stem-separation models for chiltuipa DJ mode so :dj works right
+after installation without downloading anything. Installed by default through
+Recommends and may be removed or left out to save disk space.
+%endif
 
 %prep
 %if %{without prebuilt}
@@ -118,6 +133,20 @@ if [ "$(cat expression.txt)" != "%{crate_licenses_default}" ]; then
 fi
 # The licence of Chilpa, from the checkout cargo made at the pinned commit.
 cp "$(find "$CARGO_HOME/git/checkouts" -maxdepth 3 -name LICENSE -path '*/chilpa-*' | sort | head -n 1)" LICENSE.chilpa
+%if %{with dj_models}
+mkdir -p %{_builddir}/dj-models/models %{_builddir}/dj-models/licenses
+if [ -d %{_sourcedir}/dj-models/models ]; then
+  cp -a %{_sourcedir}/dj-models/models/. %{_builddir}/dj-models/models/
+  [ -d %{_sourcedir}/dj-models/licenses ] && cp -a %{_sourcedir}/dj-models/licenses/. %{_builddir}/dj-models/licenses/
+elif [ -f %{_sourcedir}/chiltuipa-dj-models-v1.tar.gz ]; then
+  bash packaging/models/fetch-models.sh --manifest packaging/models.toml --profile default \
+    --from-asset %{_sourcedir}/chiltuipa-dj-models-v1.tar.gz \
+    --out %{_builddir}/dj-models/models --copy-licences %{_builddir}/dj-models/licenses --release
+else
+  bash packaging/models/fetch-models.sh --manifest packaging/models.toml --profile default \
+    --from-upstream --out %{_builddir}/dj-models/models --copy-licences %{_builddir}/dj-models/licenses --allow-missing
+fi
+%endif
 %endif
 
 %check
@@ -185,6 +214,27 @@ enabled_metadata=1
 EOF
 %endif
 
+%if %{with dj_models}
+install -d %{buildroot}%{_datadir}/chiltuipa/models
+install -d %{buildroot}%{_licensedir}/chiltuipa-dj-models
+if [ -d %{_sourcedir}/dj-models/models ]; then
+  dj_src=%{_sourcedir}/dj-models
+else
+  dj_src=%{_builddir}/dj-models
+fi
+: > %{_builddir}/dj-models.files
+for f in "$dj_src"/models/*; do
+    [ -f "$f" ] || continue
+    install -m644 "$f" %{buildroot}%{_datadir}/chiltuipa/models/
+    printf '%s\n' "%{_datadir}/chiltuipa/models/$(basename "$f")" >> %{_builddir}/dj-models.files
+done
+for f in "$dj_src"/licenses/*; do
+    [ -f "$f" ] || continue
+    install -m644 "$f" %{buildroot}%{_licensedir}/chiltuipa-dj-models/
+    printf '%%license %s\n' "%{_licensedir}/chiltuipa-dj-models/$(basename "$f")" >> %{_builddir}/dj-models.files
+done
+%endif
+
 %files
 %{_bindir}/chiltuipa
 %if %{with legacy}
@@ -207,6 +257,13 @@ EOF
 %license %{_licensedir}/%{name}/LICENSE
 %license %{_licensedir}/%{name}/LICENSE.chilpa
 %license %{_licensedir}/%{name}/THIRD-PARTY-LICENSES.txt
+
+%if %{with dj_models}
+%files dj-models -f %{_builddir}/dj-models.files
+%dir %{_datadir}/chiltuipa
+%dir %{_datadir}/chiltuipa/models
+%dir %{_licensedir}/chiltuipa-dj-models
+%endif
 
 %changelog
 * Fri Dec 25 2026 aclater <105859+aclater@users.noreply.github.com> - 0.3.0-1

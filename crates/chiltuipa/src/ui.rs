@@ -948,6 +948,8 @@ fn immersive(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
 fn sheet(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let Some(sheet) = &app.sheet else { return };
     let is_lyrics = app.lyricpage.as_ref().is_some_and(|l| l.is_title(&sheet.title));
+    // Without words the page is a sentence and no list, which a screen reader reads with the page (#210).
+    app.reader.message |= is_lyrics && app.lyricpage.as_ref().is_some_and(|l| l.is_message());
     let title = if is_lyrics {
         page_icons::prefix_if_fits(PageIcon::Lyrics, app.icons_on(), &sheet.title, usize::from(area.width).saturating_sub(2))
     } else {

@@ -88,7 +88,7 @@ pub fn page_of(key: &str) -> Option<Page> {
     }
     Some(match key {
         "sources.addServer" => Page::NewServer,
-        "plugins.installed" | "library.mood" => Page::Plugin(None),
+        "plugins.installed" => Page::Plugin(None),
         // The two wizards are dialogs of Chilpa's own window; the outputs, and what each does to the samples, are on this page.
         "audio.device" | "audio.outputDetails" | "audio.hifiWizard" | "audio.wizard" => Page::Outputs,
         "library.folders" => Page::Folders(None),
@@ -105,6 +105,9 @@ const REMOVED: &str = "library.removedAlbum/";
 const INVENTORY: &str = "library.analysis.inventory";
 /// Settings that arrange a part of Chilpa's own window which a terminal does not have: they are not on the page.
 const NOT_HERE: &[&str] = &["navigation.sidebar"];
+/// The section of Chilpa's Moods: its switch is answered with a question, and its button deletes what was learned
+/// after one, and both are dialogs of Chilpa's own window. This program keeps Moods off for itself.
+const MOODS: &str = "moods";
 
 /// The album that a row brings back into the library.
 pub fn removed_album(key: &str) -> Option<i64> {
@@ -255,7 +258,7 @@ impl Entry {
 
 /// Every setting of the schema, with what each says now, in the order Settings shows them.
 pub fn read(api: &mut Chilpa) -> Vec<Entry> {
-    settings_schema::SECTIONS.iter().filter(|s| !s.groups.is_empty()).flat_map(|s| read_section(api, s.id)).collect()
+    settings_schema::SECTIONS.iter().filter(|s| !s.groups.is_empty() && s.id != MOODS).flat_map(|s| read_section(api, s.id)).collect()
 }
 
 /// The settings of one section, read again.

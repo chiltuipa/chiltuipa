@@ -6,6 +6,19 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.2] - 2027-01-02
+
+The packages are on its [release page](https://github.com/chiltuipa/chiltuipa/releases/tag/v0.5.2). A repair of 0.5.1, built on Chilpa 0.1.7 (library version 76), and nothing else.
+
+### Changed
+
+- chiltuipa works with Chilpa 0.1.7 and opens its library (version 76). 0.5.1 no longer started once Chilpa 0.1.7 had opened the library. Every key does what it did. Moods, new in Chilpa 0.1.7, runs in the desktop Chilpa; chiltuipa does not run it.
+- When your library is from an older Chilpa, chiltuipa says so at the start and changes nothing. Start Chilpa 0.1.7 once, or run `chiltuipa --upgrade-library`: it asks first, keeps a copy of the library beside it (`library.db.before-upgrade`), and your ratings, hearts, plays and playlists come over. **Chilpa before 0.1.7 and chiltuipa before 0.5.2 cannot open the library afterwards, so update both together** ([Update](docs/guide.md#update) in the guide).
+
+### Security
+
+- The media keys and the player in the panel can no longer stop answering when several programs ask at the same moment: the D-Bus library zbus is 5.19.3, which repairs RUSTSEC-2026-0752.
+
 ## [0.5.1] - 2026-12-31
 
 The packages are on its [release page](https://github.com/chiltuipa/chiltuipa/releases/tag/v0.5.1); built on Chilpa 0.1.6 (library version 72), nothing in your library is raised when you come from 0.5.0.

@@ -88,6 +88,17 @@ out=$("$build_pkg" --src "$tmp/nolicense" --version 0.5.0 --out "$tmp/min.pkg" -
 assert_eq "$?" 0 "build-pkg unsigned binary-only stage: status 0"
 assert_not_contains "$out" "share/doc" "build-pkg binary-only stage omits share/doc"
 
+# 4b. build-pkg.sh stages models/ under /usr/local/share/chiltuipa/models with 755 dir and 644 files
+mkdir -p "$stage/models"
+printf 'model-fixture\n' > "$stage/models/small0.ckpt"
+chmod 600 "$stage/models/small0.ckpt"
+chmod 700 "$stage/models"
+out=$(umask 077 && "$build_pkg" --src "$stage" --version 0.5.0 --out "$tmp/models.pkg" --dry-run 2>&1)
+assert_eq "$?" 0 "build-pkg dry-run with models under umask 077: status 0"
+assert_line "$out" "755 ./share/chiltuipa/models" "build-pkg sets 755 on share/chiltuipa/models"
+assert_line "$out" "644 ./share/chiltuipa/models/small0.ckpt" "build-pkg sets 644 on model file"
+rm -rf "$stage/models"
+
 # 5. check-download.sh dry-run for pkg, tarball, binary
 touch "$tmp/test.pkg" "$tmp/test.tar.gz"
 out=$("$check_dl" --pkg "$tmp/test.pkg" --simulate-quarantine --dry-run 2>&1)
