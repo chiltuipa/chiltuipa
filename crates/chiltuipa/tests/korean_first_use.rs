@@ -792,7 +792,7 @@ fn korean_output_missing_reasons_and_file_label_are_translated() {
     // ASIO driver notes and details translate cleanly too.
     for (english, kept) in [
         (
-            "The DAC maker's own driver, holding the device for Chilpa alone. With exclusive mode on and DSD set to native, one-bit audio reaches the DAC as it is.",
+            "The DAC maker's own driver, holding the device for Chilpa alone. With DSD set to native, one-bit audio reaches the DAC as it is.",
             &["DAC", "Chilpa", "DSD"][..],
         ),
         ("ASIO driver, 32-bit", &["ASIO"][..]),
