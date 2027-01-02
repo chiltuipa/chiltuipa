@@ -53,6 +53,9 @@ if [ -n "${BENCH_PIPEWIRE:-}" ]; then
   pactl load-module module-null-sink sink_name=keep sink_properties=device.description=Keep >>/run/bench/sink.id 2>>/run/bench/pipewire.log
   pactl set-default-sink keep
 fi
+# The system's output leads to a sound card that is not there, so a song played to it ends in the error a person gets when a
+# device is gone, whatever sound cards the host has (the end of scenarios.sh). Only for chiltuipa: what started above keeps "null".
+[ -n "${BENCH_PIPEWIRE:-}" ] || printf "pcm.!default { type hw card 9 }\nctl.!default { type hw card 9 }\n" > "$HOME/.asoundrc"
 # The file output takes as long as the music does, so there is time to pause it.
 export CHILPA_CAPTURE_REALTIME=1
 xfce4-terminal --disable-server --geometry=100x30 -e "${BENCH_CMD:-/opt/chiltuipa --art ${BENCH_ART:-off} --add /music --output file:/run/bench/capture --log /run/bench/chiltuipa.log}" >/run/bench/term.log 2>&1 &
