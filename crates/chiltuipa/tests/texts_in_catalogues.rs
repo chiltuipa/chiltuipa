@@ -185,6 +185,10 @@ fn every_text_of_the_settings_page_is_in_the_korean_catalogue() {
         }
     }
     wanted.remove("");
+    // Names of services, which Chilpa does not translate either.
+    for name in ["Discogs", "Discord", "KuGou", "LRCLIB", "MusicBrainz", "NetEase", "QQ Music"] {
+        wanted.remove(name);
+    }
     assert!(wanted.len() > 300, "only {} texts were read", wanted.len());
     let missing: Vec<&str> = wanted.into_iter().filter(|text| !korean.contains(&text.replace('"', "\\\""))).collect();
     assert!(missing.is_empty(), "{} texts without Korean (add them to crates/chiltuipa/translations/ko/LC_MESSAGES/chilpa.po):\n{}", missing.len(), missing.join("\n"));
