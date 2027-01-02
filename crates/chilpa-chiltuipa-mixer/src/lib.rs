@@ -246,7 +246,7 @@ mod speed {
     #[test]
     #[cfg_attr(not(target_arch = "aarch64"), ignore = "the figures for x86-64 come from the example `cost`")]
     fn mixing_is_faster_than_the_music() {
-        let mut said = format!("a second of music ({}, {}):", std::env::consts::ARCH, std::env::consts::OS);
+        let mut said = format!("a second of music ({}, {})", std::env::consts::ARCH, std::env::consts::OS);
         let mut slowest = 0.0f64;
         for rate in [48_000u32, 192_000] {
             let format = Format { rate, channels: 2 };
@@ -266,7 +266,7 @@ mod speed {
             for (what, mixer) in [("one song", &alone), ("at a gain", &quieter), ("crossfade", &fade)] {
                 let took = second(mixer, &song);
                 slowest = slowest.max(took);
-                said += &format!(" {} kHz {what} {:.3} ms;", rate / 1000, took * 1e3);
+                said += &format!("; {} kHz {what} {:.3} ms", rate / 1000, took * 1e3);
             }
         }
         // Not `println!`, which a test that passes keeps to itself.
