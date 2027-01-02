@@ -6034,6 +6034,9 @@ msgstr "전환을 더 늦출 수 없습니다. 그곳에서 곡이 끝납니다.
 msgid "The change comes in a few seconds."
 msgstr "몇 초 뒤에 전환됩니다."
 
+msgid "The change into {} comes in a few seconds."
+msgstr "몇 초 뒤에 {}(으)로 전환됩니다."
+
 msgid "The ending of this song is played out first."
 msgstr "이 곡의 끝부분을 먼저 다 들려줍니다."
 

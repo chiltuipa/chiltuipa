@@ -18,16 +18,25 @@
 //!   only when it is there. Only "now" leaves the file that plays before its end, as the key for the next song does.
 //! - A song that is left out goes at once, before the file that takes its place is written: whatever happens to that file,
 //!   the song does not play. Until it is there the rest of the song that plays follows, as always when nothing is ready.
+//! - The key for the next song asks for the change into it. What cannot come within a few seconds is a short fade, a file
+//!   of its own behind the part that plays, and when that is not there either the key goes straight over (`next`). The
+//!   back key, or the song that plays chosen in the queue, takes all of that back.
 //! - Only songs that were in the queue already come into it again, so a rule about what may play holds as before.
 //! - No file name is used twice: each thread writes into a folder of its own, because a file of the one before it may still
 //!   play when DJ mode is switched on again.
 //! - The files are in a folder of this run that is locked. What a run that was killed left in a saved queue is put back
 //!   when the next one starts.
 
+mod next;
+mod words;
+
+pub use next::Next;
+pub use words::{mark_sound, usage};
+
 use crate::app::Playing;
 use chilpa_api::{Chilpa, NowPlaying, Repeat, TrackEntry, TrackRow};
 use chilpa_chiltuipa_dj_models::{load, Model};
-use chilpa_chiltuipa_dj_stream::set::{self, BeatsModel, BEATS_THREAD, Entry, Kind, Made, Models, Part, Reason, SetMaker, Sound, VoicesModel};
+use chilpa_chiltuipa_dj_stream::set::{self, BeatsModel, BEATS_THREAD, Entry, Kind, Made, Models, Part, SetMaker, Sound, VoicesModel};
 use chilpa_chiltuipa_dj_stream::SampleOut;
 use chilpa_chiltuipa_remote::state::DjState;
 use chilpa_chiltuipa_timers::clock;
@@ -38,6 +47,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use words::{how, no_mix, now_words, too_late, why};
 
 /// From so many songs the one that comes next is chosen.
 const WINDOW: usize = 8;
@@ -55,7 +65,7 @@ const FAILURES: u32 = 3;
 const FASTEST: u32 = 96_000;
 /// The name of the switch when a window asks its player for it.
 pub const KEY: &str = "dj";
-/// The name of the list, in the folder of a run, that says which song each file stands for.
+/// The name of the list, in the folder of a run, that says which song each file stands for. One without a song just goes.
 const LIST: &str = "songs.json";
 const LOCK: &str = "lock";
 const THREAD: &str = "dj";
@@ -173,6 +183,10 @@ struct Mixed {
     song: usize,
     tail: Option<usize>,
     made: Made,
+    /// The end of it after the key for the next song: what plays gets softer there, and then the next song begins.
+    fade: Option<(usize, Part)>,
+    /// The song is the listener's own file and only its fade is ours.
+    own: bool,
     /// The song as the listener had it in the queue.
     row: TrackRow,
     /// The place of the song that comes in where this one is left.
@@ -186,10 +200,26 @@ struct Mixed {
 }
 
 impl Mixed {
-    fn is_at(&self, index: usize) -> bool { self.song == index || self.tail == Some(index) }
+    /// The rows it has in the queue, in the order they play.
+    fn rows(&self) -> impl Iterator<Item = usize> { [Some(self.song), self.tail, self.fade.as_ref().map(|(row, _)| *row)].into_iter().flatten() }
+
+    fn is_at(&self, index: usize) -> bool { self.rows().any(|row| row == index) }
+
+    /// Its rows that have not played when the one at `playing` does.
+    fn ahead(&self, playing: usize) -> impl Iterator<Item = usize> {
+        let passed = if self.is_at(playing) { self.rows().take_while(|row| *row != playing).count() + 1 } else { 0 };
+        self.rows().skip(passed)
+    }
 
     /// The part of the song that the row at `index` is, when it is one.
-    fn part(&self, index: usize) -> &Part { self.made.tail.as_ref().filter(|_| self.song != index).unwrap_or(&self.made.song) }
+    fn part(&self, index: usize) -> &Part {
+        if let Some((_, part)) = self.fade.as_ref().filter(|(row, _)| *row == index) { return part; }
+        self.made.tail.as_ref().filter(|_| self.song != index).unwrap_or(&self.made.song)
+    }
+
+    fn files(&self) -> impl Iterator<Item = &Path> {
+        [Some(&self.made.song), self.made.tail.as_ref(), self.fade.as_ref().map(|(_, part)| part)].into_iter().flatten().map(|part| part.file.as_path())
+    }
 
     /// The song before and where it is, as long as the change has not begun and only that song is heard.
     fn still_before(&self, index: usize, seconds: f64) -> Option<Heard> {
@@ -204,6 +234,8 @@ pub struct Pressed {
     played: usize,
     /// The file of the song before, when that one was still heard.
     before: Option<String>,
+    /// The short fade of the song sounds, or is about to.
+    fades: bool,
 }
 
 /// A song that was moved up because its tempo fits, and has not sounded yet.
@@ -217,6 +249,9 @@ struct Moved {
 /// What a run writes down beside its files: the song each file stands for, and the songs moved up with those they went
 /// past, in the order that was done.
 type Notes = (HashMap<String, String>, Vec<(String, Vec<String>)>);
+
+/// A song of the listener and its place in the queue.
+type Placed = (usize, TrackRow);
 
 /// What the thread was asked for.
 struct Asked {
@@ -336,10 +371,14 @@ pub struct Dj {
     voices: bool,
     /// How long it took to write a song, in seconds.
     writing: Option<f64>,
+    /// The same for a change that the listener wanted otherwise: its songs are known by then.
+    rewriting: Option<f64>,
     /// The row that plays and the second of its file at which the next song's file goes on, when that is before its end.
     jump: Option<(usize, f64)>,
     /// The row that was just started, the second of its file to go to, and when that was asked.
     start: Option<(usize, f64, Instant)>,
+    /// The listener pressed the key for the next song, and it does not play yet.
+    going: Option<next::Going>,
     /// The kinds of change the listener did not want between these two songs.
     unwanted: (String, String, Vec<Kind>),
 }
@@ -392,7 +431,7 @@ impl Dj {
     }
 
     fn stop_mixing(&mut self, api: &mut Chilpa) {
-        self.on = false;
+        (self.on, self.going) = (false, None);
         self.start_over(api);
         self.worker = None;
         self.let_go();
@@ -412,8 +451,8 @@ impl Dj {
     /// What the listener is told beside the song: that DJ mode is on, and what comes.
     pub fn words(&self, index: usize, seconds: f64) -> String {
         if !self.on { return String::new(); }
-        match self.next(index, seconds) {
-            Some(next) => chilpa_i18n::t_args("DJ mode, next: {}", &[&next.row.title]),
+        match self.next(index, seconds).map(|next| &next.row).or(self.going.as_ref().map(|going| &going.next)) {
+            Some(next) => chilpa_i18n::t_args("DJ mode, next: {}", &[&next.title]),
             None if self.asked.is_some() => chilpa_i18n::t("DJ mode, preparing the next song"),
             None => chilpa_i18n::t("DJ mode"),
         }
@@ -445,6 +484,9 @@ impl Dj {
         } else if let Some(asked) = &self.asked {
             coming.preparing = true;
             (coming.title, coming.artist) = (asked.row.title.clone(), asked.row.artist.clone());
+        } else if let Some(going) = &self.going {
+            (coming.title, coming.artist) = (going.next.title.clone(), going.next.artist.clone());
+            coming.how = how(Kind::Fade);
         }
         coming
     }
@@ -452,6 +494,7 @@ impl Dj {
     /// The song that is heard when the row at `index` plays and is at `seconds`, or `None`: it is no file of ours.
     pub fn heard(&self, index: usize, seconds: f64) -> Option<Heard> {
         let mixed = self.mixed.iter().find(|m| m.is_at(index))?;
+        if mixed.own && mixed.song == index { return None; }
         if let Some(before) = mixed.still_before(index, seconds) { return Some(before); }
         let part = mixed.part(index);
         Some(Heard { row: mixed.row.clone(), seconds: part.place(seconds).min(mixed.made.length), total: mixed.made.length })
@@ -479,11 +522,10 @@ impl Dj {
     /// What a list of the queue shows for the row at `index`.
     pub fn listed(&self, index: usize, playing: usize, path: &str) -> Listed<'_> {
         let Some(mixed) = self.mixed.iter().find(|m| m.is_at(index)) else { return Listed::AsItIs };
-        let part = if mixed.song == index { Some(&mixed.made.song) } else { mixed.made.tail.as_ref() };
         // A row of another queue has the same number.
-        if part.is_none_or(|part| part.file != Path::new(path)) { return Listed::AsItIs; }
-        let hidden = if mixed.tail == Some(playing) { mixed.song == index } else { mixed.song != index };
-        if hidden { Listed::Hidden } else { Listed::Song(&mixed.row) }
+        if mixed.part(index).file != Path::new(path) { return Listed::AsItIs; }
+        let shown = if mixed.is_at(playing) { playing } else { mixed.song };
+        if index != shown { Listed::Hidden } else { Listed::Song(&mixed.row) }
     }
 
     /// The place of the first row of the song at `index`: both rows of a song are one thing to somebody who counts songs.
@@ -501,8 +543,9 @@ impl Dj {
         let there = |index: usize| !removed.get(index).copied().unwrap_or(true);
         let mut hidden = (0, 0);
         for mixed in &self.mixed {
-            if mixed.tail == Some(playing) { hidden.0 += usize::from(there(mixed.song)); }
-            else if mixed.tail.is_some_and(there) { hidden = (hidden.0 + 1, hidden.1 + 1); }
+            let shown = if mixed.is_at(playing) { playing } else { mixed.song };
+            hidden.0 += mixed.rows().filter(|row| *row != shown && there(*row)).count();
+            hidden.1 += mixed.ahead(playing).filter(|row| *row != shown && there(*row)).count();
         }
         hidden
     }
@@ -523,6 +566,11 @@ impl Dj {
         false
     }
 
+    /// On to the next song, without the rest of this one.
+    fn step_over(&mut self, api: &mut Chilpa) {
+        if !self.before_next(api) { api.next_track(); }
+    }
+
     /// The next song's file plays already, but the song before it is still heard: on to the change. False when it is not so.
     fn begin_change(&self, api: &mut Chilpa) -> bool {
         let (index, seconds) = (api.now_playing().index, api.now_playing().seconds);
@@ -531,11 +579,13 @@ impl Dj {
         true
     }
 
-    /// What is heard when the back key is pressed, for [`Dj::after_back`].
-    pub fn before_back(&self, api: &Chilpa) -> Pressed {
+    /// Before the back key does its work: what the key for the next song began does not come any more. What is heard then,
+    /// for [`Dj::after_back`].
+    pub fn before_back(&mut self, api: &mut Chilpa) -> Pressed {
+        let fades = self.take_back(api);
         let now = api.now_playing();
         let before = self.mixed.iter().find_map(|m| m.still_before(now.index, now.seconds));
-        Pressed { played: now.index, before: before.map(|heard| heard.row.path) }
+        Pressed { played: now.index, before: before.map(|heard| heard.row.path), fades }
     }
 
     /// After the back key. When it went to the start of the file that played, which can begin with the end of the song
@@ -550,7 +600,7 @@ impl Dj {
             }
             return;
         }
-        let Some((song, rest)) = self.mixed.iter().find(|m| m.is_at(played)).map(|m| (m.song, m.song != played)) else { return };
+        let Some((song, rest)) = self.mixed.iter().find(|m| m.is_at(played)).map(|m| (m.song, pressed.fades || m.song != played)) else { return };
         let Some(start) = self.second(song, 0.0) else { return };
         if !rest {
             if api.now_playing().index == played { api.seek(start); }
@@ -565,6 +615,13 @@ impl Dj {
     pub fn before_play(&mut self, api: &mut Chilpa, key: &str) -> String {
         let playing = api.now_playing().index;
         let Some(place) = place_of(key).filter(|place| key_of(api, *place).as_deref() == Some(key)) else { return key.to_string() };
+        if place == playing || self.mixed.iter().any(|m| m.is_at(playing) && m.is_at(place)) {
+            self.take_back(api);
+            // The rest of a song and its fade are files of their own: the song begins with its first one.
+            let Some(song) = self.mixed.iter().find(|m| m.is_at(playing)).map(|m| m.song) else { return key.to_string() };
+            if song != playing { self.start = self.second(song, 0.0).map(|start| (song, start, Instant::now())); }
+            return key_of(api, song).unwrap_or_else(|| key.to_string());
+        }
         let Some(song) = self.mixed.iter().find(|m| m.change && m.is_at(place) && !m.is_at(playing)).map(|m| m.song) else { return key.to_string() };
         let back = self.start_over(api).into_iter().find(|(file, _)| *file == song);
         back.and_then(|(_, own)| key_of(api, own)).unwrap_or_else(|| key.to_string())
@@ -572,7 +629,7 @@ impl Dj {
 
     /// The program ends: the queue that is saved has the songs of the listener and nothing of ours.
     pub fn leave(&mut self, api: &mut Chilpa) {
-        (self.on, self.worker, self.asked) = (false, None, None);
+        (self.on, self.worker, self.asked, self.going) = (false, None, None, None);
         self.start_over(api);
         if let Some(folder) = self.folder.take() {
             if !self.mixed.is_empty() {
@@ -602,6 +659,7 @@ impl Dj {
         }) {
             turn.changed |= self.take(api, done, &mut turn.said);
         }
+        turn.changed |= self.go_on(api);
         turn.changed |= self.jump(api);
         self.ask(api);
         self.let_go();
@@ -635,7 +693,7 @@ impl Dj {
         let mut due: Vec<usize> = Vec::new();
         let mut in_place = true;
         let current = self.mixed.iter().find(|m| m.is_at(playing));
-        if let Some(tail) = current.and_then(|m| m.tail).filter(|tail| *tail != playing) { due.push(tail); }
+        due.extend(current.into_iter().flat_map(|m| m.ahead(playing)));
         if let Some(next) = self.mixed.iter().find(|m| !m.is_at(playing)) {
             in_place = next.behind == playing || !next.change && current.is_some_and(|m| m.is_at(next.behind));
             due.extend([Some(next.song), next.tail].into_iter().flatten());
@@ -657,7 +715,7 @@ impl Dj {
     fn stop_at_its_end(&mut self, api: &mut Chilpa, playing: usize) -> bool {
         if api.stop_after() != Some(playing) { return false; }
         let Some(current) = self.mixed.iter().find(|m| m.song == playing && m.made.tail.is_some()) else { return false };
-        let taken = current.tail.is_none() && self.mixed.len() > 1;
+        let taken = current.tail.is_none() && (self.mixed.len() > 1 || current.fade.is_some());
         if taken { self.start_over(api); }
         if let Some(tail) = self.mixed.iter().find(|m| m.song == playing).and_then(|m| m.tail) { api.set_stop_after(Some(tail)); }
         taken
@@ -676,26 +734,6 @@ impl Dj {
         true
     }
 
-    /// To the place in a song that was just started, and to the next song's file where it goes on. True for the second.
-    fn jump(&mut self, api: &mut Chilpa) -> bool {
-        let now = api.now_playing();
-        let (playing, seconds, sounds) = (now.index, now.seconds, now.playing && !now.paused && !now.loading && now.total_seconds > 0.0);
-        if let Some((index, second, since)) = self.start {
-            let there = sounds && index == playing;
-            if there || since.elapsed() > STARTING { self.start = None; }
-            if there { api.seek(second); }
-            return false;
-        }
-        let Some((index, second)) = self.jump else { return false };
-        if index != playing || api.stop_after().is_some() {
-            self.jump = None;
-            return false;
-        }
-        if !sounds || seconds < second { return false; }
-        if !self.before_next(api) { api.next_track(); }
-        true
-    }
-
     /// The listener wants another change than the one that comes. The sentence for the listener; what is ready stays until
     /// the other one is there.
     fn want(&mut self, api: &mut Chilpa, wish: Wish) -> Result<String, String> {
@@ -705,22 +743,13 @@ impl Dj {
         if wish == Wish::Now && self.begin_change(api) { return Ok(now_words()); }
         if self.is_last(api) { return Err(chilpa_i18n::t("The music stops after this song, so no change comes.")); }
         let not_ready = || chilpa_i18n::t("The next song is still being prepared. Try again in a moment.");
-        if self.asked.as_ref().is_some_and(|asked| asked.again.is_some()) || self.jump.is_some() { return Err(not_ready()); }
+        if self.asked.as_ref().is_some_and(|asked| asked.again.is_some()) || self.jump.is_some() || self.going.is_some() { return Err(not_ready()); }
         if self.mixed.iter().any(|m| m.still_before(now.index, now.seconds).is_some()) { return Err(too_late()); }
 
-        let order = api.queue_order();
-        let ready = self.mixed.iter().find(|m| !m.is_at(now.index)).map(|m| (m.song, m.row.clone(), m.change));
+        let ready = self.mixed.iter().find(|m| !m.is_at(now.index)).map(|m| m.change);
         let is_ready = ready.is_some();
-        let front = self.front(&order, now.index);
-        let mut later = front.map(|front| upcoming(api, front)).unwrap_or_default();
-        let (place, row, change) = match ready {
-            Some(ready) => ready,
-            None if later.is_empty() => return Err(chilpa_i18n::t("There is no next song in the queue.")),
-            None => {
-                let (place, row) = later.remove(0);
-                (place, row, self.mixed.first().is_some_and(|m| m.next == Some(place)))
-            }
-        };
+        let Some(((place, row), mut later)) = self.following(api, now.index) else { return Err(chilpa_i18n::t("There is no next song in the queue.")) };
+        let change = ready.unwrap_or_else(|| self.mixed.first().is_some_and(|m| m.next == Some(place)));
         if wish != Wish::Now {
             let from = self.mixed.first().filter(|m| m.song == now.index).and_then(|m| m.made.cut).filter(|_| change);
             let in_time = now.total_seconds - now.seconds > TOO_LATE + self.writing();
@@ -762,17 +791,19 @@ impl Dj {
         if !self.can_mix(&next.1.path) || ours.is_none() && !self.can_mix(&now.path) {
             return Err(no_mix());
         }
-        // Not before the change into the song that is heard is over.
-        let over = ours.and_then(|m| Some(m.made.song.place(m.made.opening?.end))).unwrap_or(0.0);
-        let heard = self.heard(now.index, now.seconds);
-        let (place, total) = heard.map_or((now.seconds, now.total_seconds), |heard| (heard.seconds, heard.total));
-        let from = (place + self.writing() * f64::from(1 << late.min(TRIES))).max(over);
+        let (place, from, total) = self.soonest(&now, late);
         let left = now.total_seconds - now.seconds;
         if from - place > left - TOO_LATE || from > total - TOO_LATE { return Err(too_late()); }
         if self.sound.is_none() || ours.is_none() { self.sound = sound_of(&now); }
         let Some(sound) = self.sound else { return Err(too_late()) };
         let from = (from * f64::from(sound.rate)) as u64;
         if self.write_again(api, next, later, from, set::Wish::Now, Again { late, ..Again::new(Wish::Now) }) { Ok(now_words()) } else { Err(too_late()) }
+    }
+
+    /// The song that plays, as it stood in the queue, and its length.
+    fn row_heard(&self, api: &mut Chilpa, now: &NowPlaying) -> Option<(TrackRow, f64)> {
+        if let Some(m) = self.mixed.first().filter(|m| m.is_at(now.index)) { return Some((m.row.clone(), m.made.length)); }
+        upcoming(api, now.index).into_iter().next().filter(|(place, _)| *place == now.index).map(|(_, row)| (row, now.total_seconds))
     }
 
     /// How long the next file will take, with room to spare.
@@ -783,10 +814,7 @@ impl Dj {
         let now = api.now_playing().clone();
         let current = self.mixed.first().filter(|m| m.is_at(now.index));
         let (gain, loudness) = current.map_or((1.0, None), |m| (m.made.gain, Some(m.made.loudness)));
-        let heard = match current {
-            Some(m) => Some((m.row.clone(), m.made.length)),
-            None => upcoming(api, now.index).into_iter().next().filter(|(place, _)| *place == now.index).map(|(_, row)| (row, now.total_seconds)),
-        };
+        let heard = self.row_heard(api, &now);
         let (Some(heard), Some(sound)) = (heard, self.sound) else { return false };
         // What the thread does for the time without a wish only keeps the listener waiting.
         if self.asked.is_some() { self.forget(); }
@@ -851,7 +879,7 @@ impl Dj {
         if late || now.index != asked.behind {
             remove_files(&made);
             for mixed in &mut self.mixed { mixed.next = None; }
-            if again.wish == Wish::Now && now.index == asked.behind && again.late < TRIES {
+            if again.wish == Wish::Now && now.index == asked.behind && again.late < TRIES && self.has_patience(&now, again.late + 1) {
                 let later = self.front(&api.queue_order(), now.index).map(|front| upcoming(api, front)).unwrap_or_default();
                 let later: Vec<_> = later.into_iter().filter(|(place, _)| *place != asked.song).collect();
                 if self.want_now(api, (asked.song, asked.row), &later, again.late + 1).is_ok() { return false; }
@@ -912,6 +940,7 @@ impl Dj {
         let playing = api.now_playing().index;
         let (now, later): (Vec<Mixed>, Vec<Mixed>) = std::mem::take(&mut self.mixed).into_iter().partition(|m| m.is_at(playing));
         self.mixed = now;
+        self.drop_fade(api, playing);
         let back = later.iter().filter_map(|mixed| Some((mixed.song, put_back(api, mixed)?))).collect();
         if !self.moved.is_empty() {
             let moved: Vec<_> = std::mem::take(&mut self.moved).into_iter().map(|m| (m.song, m.over)).collect();
@@ -933,7 +962,7 @@ impl Dj {
 
     /// Asks for the next file when none is ready and there is something to make it from.
     fn ask(&mut self, api: &mut Chilpa) {
-        if !self.on || self.asked.is_some() || self.worker.is_none() { return; }
+        if !self.on || self.asked.is_some() || self.worker.is_none() || self.going.is_some() { return; }
         let now = api.now_playing();
         let (playing, path) = (now.index, now.path.clone());
         // Too late for a file, or nobody knows when the song ends: what is written would be thrown away again.
@@ -999,8 +1028,17 @@ impl Dj {
             return false;
         };
         self.begun = true;
-        if matches!(done, Done::Made { .. }) { self.writing = Some(asked.since.elapsed().as_secs_f64()); }
-        if let Some(again) = asked.again.take() { return self.take_again(api, asked, again, done, said); }
+        if matches!(done, Done::Made { .. }) {
+            self.writing = Some(asked.since.elapsed().as_secs_f64());
+            if asked.again.is_some() { self.rewriting = self.writing; }
+        }
+        if let Some(again) = asked.again.take() {
+            let mut words = None;
+            let changed = self.take_again(api, asked, again, done, &mut words);
+            // After the key for the next song that one comes in any case.
+            if self.going.is_none() && words.is_some() { *said = words; }
+            return changed;
+        }
         match done {
             Done::Made { made, next, .. } => {
                 if let Err(made) = self.put_in(api, &asked, made, next.and_then(|n| usize::try_from(n).ok())) {
@@ -1066,7 +1104,7 @@ impl Dj {
         if api.stop_after() == Some(asked.song) { api.set_stop_after(Some(song)); }
         take_out(api, asked.song);
         for moved in self.moved.iter_mut().filter(|m| m.place == asked.song) { moved.place = song; }
-        self.mixed.push(Mixed { song, tail, made: *made, row: asked.row.clone(), next, behind: asked.behind, change: asked.change, before: None });
+        self.mixed.push(Mixed { song, tail, fade: None, own: false, made: *made, row: asked.row.clone(), next, behind: asked.behind, change: asked.change, before: None });
         Ok(())
     }
 
@@ -1087,7 +1125,7 @@ impl Dj {
     /// Deletes the files nothing in the queue needs.
     fn clean(&self) {
         let Some(folder) = &self.folder else { return };
-        let used: HashSet<&Path> = self.mixed.iter().flat_map(|m| [Some(&m.made.song), m.made.tail.as_ref()]).flatten().map(|part| part.file.as_path()).collect();
+        let used: HashSet<&Path> = self.mixed.iter().flat_map(Mixed::files).collect();
         for file in read_list(&folder.path.join(LIST)).0.keys().map(Path::new) {
             if !used.contains(file) && file.starts_with(&folder.path) { let _ = std::fs::remove_file(file); }
         }
@@ -1106,57 +1144,6 @@ fn sound_of(now: &NowPlaying) -> Option<Sound> {
         _ => SampleOut::F32,
     };
     Some(Sound { rate: std::iter::successors(Some(rate), |r| Some(r / 2)).find(|r| *r <= FASTEST).unwrap_or(rate), sample })
-}
-
-/// What can stand behind `:dj`.
-pub fn usage() -> String { chilpa_i18n::t("Use :dj, or :dj with on, off, now, later, other or skip") }
-
-fn now_words() -> String { chilpa_i18n::t("The change comes in a few seconds.") }
-
-fn no_mix() -> String { chilpa_i18n::t("These two songs cannot be mixed. The next one follows at the end of this one.") }
-
-fn too_late() -> String { chilpa_i18n::t("It is too late for that: the next change is set already.") }
-
-/// A kind of change in plain words.
-fn how(kind: Kind) -> String {
-    match kind {
-        Kind::Joined => chilpa_i18n::t("the songs follow each other as on the record"),
-        Kind::LastHit => chilpa_i18n::t("the next song starts on the last hit"),
-        Kind::CleanCut => chilpa_i18n::t("a clean cut on the beat"),
-        Kind::EchoAndDrop => chilpa_i18n::t("the last beat echoes and the next song drops in"),
-        Kind::Fade => chilpa_i18n::t("a short fade"),
-        Kind::BassHandover => chilpa_i18n::t("both songs play together and the bass changes over once"),
-        Kind::HalfOrDouble => chilpa_i18n::t("both songs play together, one twice as fast as the other"),
-        _ => chilpa_i18n::t("both songs play together for a while"),
-    }
-}
-
-/// Why a change was chosen, in plain words.
-fn why(reason: Reason) -> String {
-    match reason {
-        Reason::SameAlbum => chilpa_i18n::t("These songs follow each other on the album."),
-        Reason::LastHit | Reason::LastChord => chilpa_i18n::t("This song ends on a hit or a long chord."),
-        Reason::Breath | Reason::PlayedOut => chilpa_i18n::t("The ending of this song is played out first."),
-        Reason::BareBeginning { .. } => chilpa_i18n::t("The next song begins almost bare, and the notes fit."),
-        Reason::TogetherFor { .. } | Reason::TwiceTheTempo { .. } => chilpa_i18n::t("The tempos and the notes fit, and no two voices meet."),
-        Reason::StraightOver { .. } => chilpa_i18n::t("A line or a phrase ends there, and the next song starts strongly."),
-        Reason::FarTempos { .. } => chilpa_i18n::t("The tempos are too far apart to play together."),
-        Reason::FadesByItself => chilpa_i18n::t("This song fades out by itself."),
-        Reason::NothingFits | Reason::JustUsed | Reason::DidNotPass | Reason::AtTheEnd => chilpa_i18n::t("Nothing better fits these two songs."),
-        Reason::NothingKnown | Reason::NotSure | Reason::AsItIs => chilpa_i18n::t("Too little is known for sure about these two songs."),
-        Reason::Asked => chilpa_i18n::t("You asked for it."),
-    }
-}
-
-/// The verdict on the sound of a file of ours: it is not the listener's file any more, whatever the way to the output did.
-pub fn mark_sound(status: &mut String, summary: &mut String, processing: &mut String) {
-    let name = chilpa_i18n::t("DJ mode");
-    if status == "processed" && !processing.is_empty() {
-        *processing = format!("{name}, {processing}");
-        return;
-    }
-    if status != "unchanged" { return; }
-    (*status, *summary, *processing) = ("processed".to_string(), chilpa_i18n::t("Changed"), name);
 }
 
 fn remove_files(made: &Made) {
@@ -1276,7 +1263,8 @@ fn back_in_order(api: &mut Chilpa, id: u64, moved: &[(String, Vec<String>)], beh
 /// The listener's song takes the place of our files, and its place is told. When the listener took ours out, it stays out.
 fn put_back(api: &mut Chilpa, mixed: &Mixed) -> Option<usize> {
     let mut back = None;
-    if !is_out(api, mixed.song) {
+    if let Some((row, _)) = &mixed.fade { take_out(api, *row); }
+    if !mixed.own && !is_out(api, mixed.song) {
         back = add(api, std::slice::from_ref(&mixed.row.path));
         if let Some(place) = back {
             if let (Some(key), Some(target)) = (key_of(api, place), key_of(api, mixed.song)) {
@@ -1314,7 +1302,7 @@ fn put_back_everywhere(api: &mut Chilpa, folder: &Path) {
             };
             let (Some((path, key)), _) = find(api, &ours) else { break };
             // The rest of a song follows its first part, and both stand for one.
-            let song = songs.get(&path).filter(|song| **song != before).cloned();
+            let song = songs.get(&path).filter(|song| !song.is_empty() && **song != before).cloned();
             if let Some(song) = song {
                 let count = api.listen_paths(id).len();
                 api.listen_add(id, std::slice::from_ref(&song));

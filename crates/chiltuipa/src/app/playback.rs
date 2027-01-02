@@ -10,6 +10,7 @@ use super::state::{Item, Page, Rows};
 use super::App;
 use chilpa_api::{Chilpa, Leads, Repeat, TrackEntry};
 use super::remote::Remote;
+use crate::dj::Next;
 use crate::player::client::RemotePlayer;
 use chilpa_chiltuipa_remote::Cmd;
 use chilpa_chiltuipa_timers::{Seen, SpeakerStop, Told};
@@ -270,9 +271,6 @@ impl App {
             self.notice = why;
             return;
         }
-        if action == "next" && self.dj.before_next(&mut self.api) {
-            return;
-        }
         self.api.listen_command(action, target, text);
         // The queue that was emptied may be another one than the station's.
         if action == "clear" && self.api.now_playing().path.is_empty() {
@@ -352,8 +350,10 @@ impl App {
             }
             return;
         }
-        if !self.dj.before_next(&mut self.api) {
-            self.api.next_track();
+        match self.dj.press_next(&mut self.api) {
+            Next::Comes(Some(said)) => self.notice = said,
+            Next::Comes(None) => {}
+            Next::Over => self.api.next_track(),
         }
     }
 
@@ -367,7 +367,7 @@ impl App {
             return;
         }
         let (device, exact) = self.api.chosen_output();
-        let pressed = self.dj.before_back(&self.api);
+        let pressed = self.dj.before_back(&mut self.api);
         self.api.back_pressed(&device, exact);
         self.dj.after_back(&mut self.api, pressed);
     }

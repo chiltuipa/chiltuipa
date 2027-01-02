@@ -130,6 +130,9 @@ msgstr "The change cannot come later: the song ends there."
 msgid "The change comes in a few seconds."
 msgstr "The change comes in a few seconds."
 
+msgid "The change into {} comes in a few seconds."
+msgstr "The change into {} comes in a few seconds."
+
 msgid "The ending of this song is played out first."
 msgstr "The ending of this song is played out first."
 

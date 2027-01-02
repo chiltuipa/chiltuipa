@@ -1,7 +1,7 @@
 //! A set made song by song: the files meet on the exact sample, whichever of them follows.
 mod common;
 
-use chilpa_chiltuipa_dj_stream::set::{Entry, Made, Models, Playing, SetMaker, Sound, Wish};
+use chilpa_chiltuipa_dj_stream::set::{fade_out, Entry, Leaving, Made, Models, Playing, SetMaker, Sound, Wish};
 use chilpa_chiltuipa_dj_stream::{AudioSource, FileSource, ReadState, SampleOut};
 use common::{max_step, temp_dir, write_wav_i16};
 use std::path::{Path, PathBuf};
@@ -221,4 +221,29 @@ fn a_kind_that_is_not_wanted_does_not_come_and_what_cannot_be_later_stays() {
         unwanted.push(kind);
     }
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_fade_is_the_song_from_that_place_on_and_ends_in_silence() {
+    let dir = temp_dir("set-fade");
+    let a = song(&dir, "a.wav", 20.0, 220.0, 0.5);
+    let sound = Sound { rate: RATE, sample: SampleOut::I16 };
+    let leaving = |second: f64| Leaving { entry: entry(1, &a), plays: a.clone(), second, place: 100.0 + second, loudness: Some(-14.0) };
+    let part = fade_out(&leaving(12.0), 1.5, sound, dir.join("fade.wav")).unwrap();
+    assert!((part.seconds - 1.5).abs() < 1e-9 && part.place(0.5) == 112.5, "{part:?}");
+    let (faded, all) = (read(&part.file), read(&a));
+    let frames = (1.5 * f64::from(RATE)) as usize;
+    assert_eq!(faded.len(), frames * 2);
+    for (n, (got, was)) in faded.iter().zip(&all[12 * RATE as usize * 2..]).enumerate() {
+        let gain = (1.0 + ((n / 2) as f64 / frames as f64 * std::f64::consts::PI).cos()) / 2.0;
+        assert!((got - was * gain).abs() < 1e-4, "sample {n}: {got}, {was}");
+    }
+    assert!(faded[faded.len() - 200..].iter().all(|s| s.abs() < 1e-4));
+
+    // What ends before the fade does, or is no song, leaves no file.
+    let broken = dir.join("broken.wav");
+    std::fs::write(&broken, b"RIFF and no more").unwrap();
+    assert!(fade_out(&leaving(19.0), 1.5, sound, dir.join("end.wav")).is_err());
+    assert!(fade_out(&Leaving { plays: broken, ..leaving(1.0) }, 1.5, sound, dir.join("none.wav")).is_err());
+    assert_eq!(names(&dir), ["a.wav", "broken.wav", "fade.wav"]);
 }

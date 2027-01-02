@@ -87,6 +87,9 @@ msgstr "轉場無法更晚：歌曲在那裡結束。"
 msgid "The change comes in a few seconds."
 msgstr "轉場將在幾秒後開始。"
 
+msgid "The change into {} comes in a few seconds."
+msgstr "將在幾秒後轉到「{}」。"
+
 msgid "The ending of this song is played out first."
 msgstr "會先播完這首歌曲的結尾。"
 
