@@ -78,9 +78,10 @@ So one model by itself is no proof: each of them lost a whole line once where it
 
       cargo test -p chilpa-chiltuipa-dj-judge --test pairs -- --nocapture
 
-- `tests/kinds.rs`: a bass handover, a long blend with live drummers, a change to half or double tempo and a song that climbs to the next tempo, three pairs each, written as a mix sheet and rendered from it by `chilpa-chiltuipa-dj-stream`. All checks but `notes` have to pass. That every drum hit is within 15 ms is measured apart, sample by sample. Three more are made of pieces that are heard again:
-  - Loops of 1, 2, 4 and 8 beats under the next song, and the drums and bass of one song under the bare beginning of the other. The judge follows a song forwards only and takes a loop for another place of the song, so it gets a record on which the loop is written out.
+- `tests/kinds.rs`: a bass handover, a long blend with live drummers, a change to half or double tempo and a song that climbs to the next tempo, three pairs each, written as a mix sheet and rendered from it by `chilpa-chiltuipa-dj-stream`. All checks have to pass but `voices`, as nobody sings there. That every drum hit is within 15 ms is measured apart, sample by sample. Three more are made of pieces that are heard again:
+  - Loops of 1, 2, 4 and 8 beats under the next song, and the drums and bass of one song under the bare beginning of the other, where `notes` is left out: that bass is too deep for it, and it takes the drums for notes. The judge follows a song forwards only and takes a loop for another place of the song, so it gets a record on which the loop is written out.
   - An echo in the tempo of the next song. It fails `drop` and `loudness`, which are left out there: the echo fades before the next song drops in. An echo in the old tempo fails them too. The limits are as they were; listeners have to say which of the two is wrong.
+- `tests/notes.rs`: what `chilpa-chiltuipa-dj-plan` says about the notes of two songs before a change is made, against the figure `notes` of the finished sound: five pairs, each from four bars of the old song on. They are within 0.06 of each other.
 
 There is no recording among them: drums, bass, chords and voices are calculated by `tests/common/mod.rs`. A new way to change songs becomes another candidate in `tests/pairs.rs`.
 

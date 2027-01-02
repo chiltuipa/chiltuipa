@@ -24,6 +24,8 @@ chilpa-chiltuipa-tempo = { path = "../chilpa-chiltuipa-tempo" }
 # The kinds of change that need the beats of both songs, rendered from a mix sheet.
 chilpa-chiltuipa-dj = { path = "../chilpa-chiltuipa-dj" }
 chilpa-chiltuipa-dj-stream = { path = "../chilpa-chiltuipa-dj-stream" }
+# What the planner says beforehand about the notes of two songs, next to what is heard of them.
+chilpa-chiltuipa-dj-plan = { path = "../chilpa-chiltuipa-dj-plan" }
 # Property tests (any bytes as a WAV file, any samples). Already in the lock through chilpa-chiltuipa-copies.
 proptest = { version = "1", default-features = false, features = ["std"] }
 

@@ -111,8 +111,28 @@ fn event() -> impl Strategy<Value = Event> {
     ]
 }
 
+/// A change of two songs at any places, with any gains and speed.
+fn any_change() -> impl Strategy<Value = Change> {
+    let points = || prop::collection::vec((number(), number()).prop_map(|(at, value)| Point { at, value }), 0..3);
+    (number(), number(), number(), number(), points(), points(), points()).prop_map(|(begin, end, after, from, out, gain, speed)| Change {
+        kind: Kind::LongBlend,
+        reason: String::new(),
+        leave: Leave { begin, end, gain: out },
+        enter: Enter { after, from, gain, speed },
+        bass: None,
+        repeats: Vec::new(),
+    })
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 128, ..ProptestConfig::default() })]
+
+    #[test]
+    fn notes_rub_between_nothing_and_all(old in nonsense(), new in nonsense(), change in any_change(), seconds in number()) {
+        // Gains that are no numbers give no number, which is no figure the planner accepts.
+        let rubs = rub(&old, &new, &change, seconds);
+        prop_assert!(rubs.is_none_or(|r| r.is_nan() || (0.0..=1.0 + 1e-9).contains(&r)), "{rubs:?}");
+    }
 
     #[test]
     fn any_songs_have_a_plan(songs in prop::collection::vec(song(), 0..6)) {

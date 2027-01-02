@@ -18,6 +18,7 @@ mod kinds;
 mod looks;
 mod plan;
 mod reason;
+mod rub;
 mod song;
 
 pub use desk::{Desk, PREPARE, SOONEST, TRIES};
@@ -25,8 +26,9 @@ pub use format::{
     Beat, Change, Chroma, Ending, EndingKind, Enter, Kind, Leave, Mark, Marks, MixSheet, Point, Repeat, SheetSong, SongNotes, Stretch,
     Voice, LEVEL_SECONDS,
 };
-pub use kinds::{BEATS_APART, BREATH, LOST_MOST, NOTES_CLASH, NOTES_FIT, SHORTEST, STRETCH_MOST};
+pub use kinds::{BEATS_APART, BREATH, LOST_MOST, NOTES_CLASH, NOTES_FIT, NOTES_RUB, SHORTEST, STRETCH_MOST};
 pub use looks::{Look, What, BUDGET, LOOK_END, LOOK_START};
 pub use plan::{plan, Fault, Plan, Set, LOUDNESS};
 pub use reason::Reason;
+pub use rub::rub;
 pub use song::{Place, Song};
