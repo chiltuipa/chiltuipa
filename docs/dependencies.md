@@ -102,7 +102,7 @@ The root workspace manifest (`Cargo.toml`) sets `license = "MIT"` for this repos
 
 ### Standalone MPL-2.0 files from `mixless`
 
-From 0.5.2 onward, source files from the MPL-2.0 project `mixless` may be placed in this tree as files of their own:
+From 0.5.3 onward, source files from the MPL-2.0 project `mixless` may be placed in this tree as files of their own:
 
 1. **Separate files.** Keep each copied file as its own file; do not paste code from an MPL-2.0 file into an MIT-licensed file.
 2. **File header.** Begin each file with a header naming the SPDX identifier, upstream project, upstream path, repository URL, exact commit or tag, and modification status. For Rust files:

@@ -100,6 +100,8 @@ fn our_catalogues() -> Vec<(String, String, String)> {
     all
 }
 
+/// Chilpa's English catalogue: beside this crate, or in cargo's checkout of the revision that the workspace pins. Cargo
+/// keeps the checkouts of earlier pins too, and their catalogues lack texts.
 fn chilpas_catalogue() -> Option<PathBuf> {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let beside = here.join("../chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po");
@@ -107,9 +109,16 @@ fn chilpas_catalogue() -> Option<PathBuf> {
         return Some(beside);
     }
     let home = std::env::var_os("CARGO_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cargo")))?;
+    let manifest = std::fs::read_to_string(here.join("../../Cargo.toml")).ok()?;
+    let pin = manifest.lines().find(|line| line.starts_with("chilpa-api ="))?.split("rev = \"").nth(1)?.split('"').next()?;
     let checkouts = home.join("git/checkouts");
     for repo in std::fs::read_dir(checkouts).ok()?.flatten() {
         for rev in std::fs::read_dir(repo.path()).into_iter().flatten().flatten() {
+            // The folder has the short form of the revision as its name.
+            let name = rev.file_name().to_string_lossy().into_owned();
+            if name.is_empty() || !(pin.starts_with(&name) || name.starts_with(pin)) {
+                continue;
+            }
             let po = rev.path().join("crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po");
             if po.is_file() {
                 return Some(po);

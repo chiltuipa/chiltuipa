@@ -24,7 +24,7 @@ Build a package on macOS:
 ```sh
 packaging/macos/build-pkg.sh \
   --src out \
-  --version 0.5.1 \
+  --version 0.5.2 \
   --out chiltuipa-macos-arm64.pkg \
   --sign "Developer ID Installer: ..."
 ```
@@ -33,7 +33,7 @@ Check a release file downloaded in a browser on a fresh Mac:
 
 ```sh
 packaging/macos/check-download.sh --pkg ~/Downloads/chiltuipa-macos-arm64.pkg
-packaging/macos/check-download.sh --tarball ~/Downloads/chiltuipa-0.5.1-macos-arm64.tar.gz
+packaging/macos/check-download.sh --tarball ~/Downloads/chiltuipa-0.5.2-macos-arm64.tar.gz
 ```
 
 ## Release workflow
