@@ -179,8 +179,12 @@ fn a_change_that_is_wanted_now_begins_soon_and_without_a_click() {
     let (mixed, old, new) = (read(&made.song.file), read(&a), read(&b));
     let cut = (opening.place * f64::from(RATE)).round() as usize * 2;
     let joined = [&old[cut - 2000..cut], &mixed[..2000]].concat();
-    let (step, own) = (max_step(&joined, 2, 0, 2000), max_step(&old[cut - 2000..cut + 2000], 2, 0, 2000));
-    assert!(step < own * 1.2, "a step of {step}, in the song {own}");
+    let own = max_step(&old[cut - 2000..cut + 2000], 2, 0, 2000);
+    let joint = max_step(&joined, 2, 990, 1010);
+    assert!(joint < own * 1.1, "a step of {joint} where the files meet, in the song {own}");
+    // Behind it both are heard, and their steps add up. A click would be far more.
+    let (step, both) = (max_step(&joined, 2, 0, 2000), own + max_step(&new[..40_000], 2, 0, 20_000));
+    assert!(step < both * 1.1, "a step of {step}, in both songs {both}");
     assert_eq!(mixed[mixed.len() - 2000..], new[new.len() - 2000..]);
     let _ = std::fs::remove_dir_all(dir);
 }
