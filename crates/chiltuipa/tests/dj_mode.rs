@@ -223,7 +223,7 @@ fn the_player_mixes_too_and_off_gives_the_queue_back_as_it_was() {
             assert_ne!(player.api().now_playing().path, songs[1]);
             assert!(seen.sound.processing.contains("DJ mode"), "{:?}", seen.sound.processing);
             // A window of the player can say what comes.
-            assert!(seen.sound.dj.on && (seen.sound.dj.title.is_empty() || seen.sound.dj.title == "c"), "{:?}", seen.sound.dj);
+            assert!(seen.sound.dj.on && (seen.sound.dj.title.is_empty() || seen.sound.dj.title == "c.flac"), "{:?}", seen.sound.dj);
             player.player(set("toggle")).unwrap();
             off = true;
         }
@@ -682,8 +682,17 @@ fn a_change_that_is_wanted_now_comes_long_before_the_end_of_the_song() {
         dj.heard(now.index, now.seconds).is_some_and(|heard| heard.row.path == songs[1] && heard.seconds > 0.5)
     });
     assert!(last < 12.0, "the first song was heard to {last}");
-    // And the set goes on from there.
+    // And the set goes on from there: the third song now too, out of a file of ours.
     until(&mut api, "the third song is ready", |api| { dj.tick(api); let now = api.now_playing(); dj.words(now.index, now.seconds).starts_with("DJ mode, next: ") });
+    assert_eq!(wish(&mut api, &mut dj, "now"), "The change comes in a few seconds.");
+    until(&mut api, "the third song", |api| {
+        dj.tick(api);
+        let now = api.now_playing();
+        let Some(heard) = dj.heard(now.index, now.seconds) else { return false };
+        if heard.row.path == songs[1] { last = heard.seconds; }
+        heard.row.path == songs[2] && heard.seconds > 0.5
+    });
+    assert!(last < 10.5, "the second song was heard to {last}");
     dj.leave(&mut api);
     assert_eq!(queue(&mut api), songs);
     api.stop();
@@ -718,9 +727,9 @@ fn a_song_that_is_left_out_makes_room_for_the_one_behind_it_without_a_gap() {
     until(&mut api, "the third song is ready while the second plays", |api| {
         dj.tick(api);
         let now = api.now_playing();
-        now.index != 0 && now.path.ends_with("song.wav") && dj.words(now.index, now.seconds) == "DJ mode, next: c"
+        now.index != 0 && now.path.ends_with("song.wav") && dj.words(now.index, now.seconds) == "DJ mode, next: c.flac"
     });
-    assert_eq!(wish(&mut api, &mut dj, "skip"), "Left out of the queue: c");
+    assert_eq!(wish(&mut api, &mut dj, "skip"), "Left out of the queue: c.flac");
     let mut heard_songs = Vec::new();
     until(&mut api, "the end", |api| {
         dj.tick(api);
@@ -760,6 +769,11 @@ fn the_page_says_what_comes_and_its_keys_switch() {
     for words in ["> Playing: a", "  Next: b", "  Change at 0:14, in 0:", "the next song follows at the end of this one"] { assert!(page.contains(words), "no {words:?} in\n{page}"); }
     app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
     assert!(common::settle(&mut app, 100, 24).contains("> Next: b"));
+    // For a screen reader nothing counts down.
+    app.reader.on = true;
+    let read = common::settle(&mut app, 100, 24);
+    assert!(read.contains("Change at 0:14: ") && !read.contains(", in 0:"), "{read}");
+    app.reader.on = false;
     // Narrow: nothing is cut off.
     assert!(common::settle(&mut app, 40, 24).contains("end of this one"));
     key(&mut app, 'w');
