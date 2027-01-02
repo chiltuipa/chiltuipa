@@ -169,7 +169,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         with:
           shared-key: platforms-arm
-          cache-on-failure: true
+          save-if: ${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
       - name: build, all errors
         run: cargo build --locked -p chiltuipa --keep-going 2>&1 | tee logs/build.log
       - name: all tests
@@ -389,7 +389,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         with:
           shared-key: platforms-${{ matrix.name }}
-          cache-on-failure: true
+          save-if: ${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
       # The runner keeps its own files on C:, and so do the tests without this: when C: is full the job ends without
       # a log. The temporary files go beside the work tree on D:, and two large kits that no step uses make room on C:.
       - name: room on the system drive
@@ -452,12 +452,12 @@ jobs:
             cargo nextest run --locked --no-fail-fast --retries 2 --config-file "$RUNNER_TEMP/nextest.toml" \
               --workspace --exclude chiltuipa "${extra[@]}" 2>&1 | tee logs/test.log || status=$?
             find target/debug/build/chilpa-chiltuipa-* \
-              -type f -path '*/out/*' \( -perm -u+x -o -name '*.exe' -o -name '*.pdb' \) -size +20480k ! -name '*.dylib' ! -name '*.dll' -delete
+              -type f -path '*/out/*' \( -perm -u+x -o -name '*.exe' -o -name '*.pdb' \) -size +20480k ! -name '*.dylib' ! -name '*.dll' -delete || true  # Windows may still hold one
             room "the crates"
             cargo nextest run --locked --no-fail-fast --retries 2 --config-file "$RUNNER_TEMP/nextest.toml" \
               -p chiltuipa --lib --bins "${extra[@]}" 2>&1 | tee -a logs/test.log || status=$?
             find target/debug/build/chiltuipa \
-              -type f -path '*/out/*' \( -perm -u+x -o -name '*.exe' -o -name '*.pdb' \) -size +20480k ! -name '*.dylib' ! -name '*.dll' -delete
+              -type f -path '*/out/*' \( -perm -u+x -o -name '*.exe' -o -name '*.pdb' \) -size +20480k ! -name '*.dylib' ! -name '*.dll' -delete || true  # Windows may still hold one
             room "the program"
             files=(crates/chiltuipa/tests/*.rs)
             n=${#files[@]}
@@ -471,7 +471,7 @@ jobs:
               cargo nextest run --locked --no-fail-fast --retries 2 --config-file "$RUNNER_TEMP/nextest.toml" \
                 -p chiltuipa "${args[@]}" "${extra[@]}" 2>&1 | tee -a logs/test.log || status=$?
               find target/debug/build/chiltuipa \
-                -type f -path '*/out/*' \( -perm -u+x -o -name '*.exe' -o -name '*.pdb' \) -size +20480k ! -name '*.dylib' ! -name '*.dll' ! -name 'sound_path-*' -delete
+                -type f -path '*/out/*' \( -perm -u+x -o -name '*.exe' -o -name '*.pdb' \) -size +20480k ! -name '*.dylib' ! -name '*.dll' ! -name 'sound_path-*' -delete || true  # Windows may still hold one
               room "test files from $start"
             done
             exit "$status"
@@ -585,7 +585,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         with:
           shared-key: platforms-package-${{ matrix.name }}
-          cache-on-failure: true
+          save-if: ${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
       - name: release build
         env:
           # No Visual C++ runtime to install on the machine of the person who tries it.
