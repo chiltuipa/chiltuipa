@@ -14,7 +14,7 @@ fn left(path: &Path) -> Vec<f64> {
     assert_eq!((&bytes[..4], &bytes[36..40]), (&b"RIFF"[..], &b"data"[..]));
     assert_eq!(u32::from_le_bytes(bytes[24..28].try_into().unwrap()), RATE);
     assert_eq!(u32::from_le_bytes(bytes[40..44].try_into().unwrap()) as usize, bytes.len() - 44);
-    bytes[44..].chunks_exact(4).map(|f| f64::from(i16::from_le_bytes([f[0], f[1]])) / 32_768.0).collect()
+    bytes[44..].as_chunks::<4>().0.iter().map(|f| f64::from(i16::from_le_bytes([f[0], f[1]])) / 32_768.0).collect()
 }
 
 fn frame(seconds: f64) -> usize { (seconds * f64::from(RATE)).round() as usize }
