@@ -36,6 +36,41 @@ fn close_tempos_and_the_same_notes_play_together() {
     assert_ne!(between(&old, &new, &[plan.change.kind]).change.kind, plan.change.kind);
 }
 
+/// Both songs change between C and D flat with each bar: by the mean their notes are the same at any bar.
+#[test]
+fn two_songs_blend_where_their_chords_meet() {
+    let chords = |made: Made, first: usize| {
+        let mut song = made.song();
+        let bar = |n: usize| {
+            let root = (n + first) % 2;
+            let strength = std::array::from_fn(|note| if [0, 4, 7].contains(&((note + 12 - root) % 12)) { 1.0 } else { 0.1 });
+            Chroma { from: FIRST + n as f64 * made.bar(), to: FIRST + (n + 1) as f64 * made.bar(), strength, certainty: 0.9 }
+        };
+        song.notes.notes = Some((0..(made.last() / made.bar()) as usize).map(bar).collect());
+        song
+    };
+    for first in [0, 1] {
+        let (old, new) = (chords(old(), 0), chords(new(), first));
+        let changes = [None, Some(Kind::CleanCut), Some(Kind::BassHandover), Some(Kind::LongBlend)].map(|last| between(&old, &new, last.as_slice()).change);
+        let blends: Vec<&Change> = changes.iter().filter(|c| matches!(c.kind, Kind::LongBlend | Kind::BassHandover)).collect();
+        assert!(!blends.is_empty(), "{changes:?}");
+        for change in blends {
+            let bar = ((change.leave.begin - FIRST) / Made::default().bar()).round() as usize;
+            assert_eq!(bar % 2, first, "C over D flat: {change:?}");
+            let rubs = rub(&old.notes, &new.notes, change, f64::MAX).unwrap();
+            assert!(rubs <= NOTES_RUB, "{rubs}");
+        }
+    }
+    // One bar of the next song in three: no bar of the old one fits them all.
+    let (old, mut new) = (chords(old(), 0), chords(new(), 0));
+    for (n, piece) in new.notes.notes.iter_mut().flatten().enumerate() {
+        let root = n / 3 % 2;
+        piece.strength = std::array::from_fn(|note| if [0, 4, 7].contains(&((note + 12 - root) % 12)) { 1.0 } else { 0.1 });
+    }
+    let found = kinds(&old, &new);
+    assert!(!found.iter().any(|k| matches!(k, Kind::LongBlend | Kind::BassHandover)), "{found:?}");
+}
+
 #[test]
 fn twice_the_tempo_counts_as_the_same() {
     for (one, two) in [(160.0, 80.0), (80.0, 160.0), (158.0, 80.0)] {

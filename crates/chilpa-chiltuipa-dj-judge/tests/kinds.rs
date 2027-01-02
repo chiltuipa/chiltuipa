@@ -16,10 +16,10 @@ const BACK: f64 = 8.0;
 /// Under `cargo llvm-cov` one pair of each kind is judged; see `pairs.rs`.
 const PAIRS: std::ops::Range<usize> = if cfg!(coverage) { 2..3 } else { 0..3 };
 
-/// Everything but `notes`: the made-up songs are not chosen so that their chords fit.
-const CHECKS: [Check; 11] = [
+/// What is measured in each of them. `voices` is not: nobody sings here.
+const CHECKS: [Check; 12] = [
     Check::Hole, Check::Drop, Check::Loudness, Check::Clipping, Check::Click, Check::Drums, Check::Word, Check::Bass, Check::Fading,
-    Check::Speed, Check::SpeedUnderVoice,
+    Check::Speed, Check::SpeedUnderVoice, Check::Notes,
 ];
 
 /// A record as a song of the sheet.
@@ -227,13 +227,13 @@ fn looped(old: &Song, new: &Song, first: usize, beats: usize) -> (Change, Vec<f6
 
 /// The judge follows a song from its beginning to its end, and a loop goes back. So it gets a record on which the loop
 /// is written out; clicks, holes and the level are judged by the record as it is too, as the joints are on that one.
-fn loop_passes(name: &str, change: Change, seconds: f64, old: &Take, new: &Take) {
+fn loop_passes(checks: &[Check], name: &str, change: Change, seconds: f64, old: &Take, new: &Take) {
     let repeat = change.repeats[0];
     let [from, to] = [repeat.from, repeat.to].map(|at| (at * f64::from(RATE)).round() as usize);
     let (song, piece) = (&old.samples()[..to], &old.samples()[from..to]);
     let written = Take::new(RATE, 1, [song, &piece.repeat(repeat.times as usize)].concat()).unwrap();
     let heard = render(change, old, new, seconds);
-    passes(name, &heard, &written, new);
+    passes_in(checks, name, &heard, &written, new);
     passes_in(&[Check::Hole, Check::Drop, Check::Loudness, Check::Clipping, Check::Click], name, &heard, old, new);
 }
 
@@ -251,7 +251,7 @@ fn loops_of_one_to_eight_beats() {
         let most = apart.iter().copied().fold(0.0, f64::max);
         println!("{name}: {} hits, at most {most:.1} ms apart", apart.len());
         assert!(apart.len() >= 15 && most <= 15.0, "{name}: {apart:?}");
-        loop_passes(&name, change, length + BACK + AROUND, &before, &behind);
+        loop_passes(&CHECKS, &name, change, length + BACK + AROUND, &before, &behind);
     }
 }
 
@@ -313,6 +313,8 @@ fn the_drums_and_bass_of_one_song_under_the_bare_beginning_of_the_other() {
         let most = apart.iter().copied().fold(0.0, f64::max);
         println!("{name}: {} hits, at most {most:.1} ms apart", apart.len());
         assert!(apart.len() >= 15 && most <= 15.0, "{name}: {apart:?}");
-        loop_passes(&name, change, length + BACK + AROUND, &before, &behind);
+        // This bass is too deep for the notes the judge looks at: it would take the sound of the drums for some.
+        let checks = CHECKS.into_iter().filter(|c| *c != Check::Notes).collect::<Vec<_>>();
+        loop_passes(&checks, &name, change, length + BACK + AROUND, &before, &behind);
     }
 }

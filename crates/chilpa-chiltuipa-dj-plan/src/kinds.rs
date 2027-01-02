@@ -4,6 +4,7 @@
 //! next song is always entered at its first sound: nothing of its beginning is cut away.
 use crate::format::{Change, EndingKind, Enter, Kind, Leave, Point, Repeat};
 use crate::reason::Reason;
+use crate::rub::rub;
 use crate::song::{apart, likeness, Known};
 
 /// A song is heard this long before it is left early, in seconds.
@@ -16,6 +17,8 @@ pub const STRETCH_MOST: f64 = 0.05;
 pub const BEATS_APART: f64 = 0.02;
 /// Notes at least this alike may sound together.
 pub const NOTES_FIT: f64 = 0.6;
+/// The most the notes may rub in the worst two seconds of a blend ([`rub`]); the limit of the judge.
+pub const NOTES_RUB: f64 = 0.2;
 /// Notes less alike than this clash.
 pub const NOTES_CLASH: f64 = 0.2;
 /// The pause after a cold ending whose notes clash with the next song, in seconds.
@@ -322,7 +325,15 @@ impl Pair<'_> {
         let like = likeness(old, (begin, at), new, (from, from + bare)).filter(|l| *l >= NOTES_FIT)?;
         let mut change = change(Kind::LongBlend, begin, end, 0.0, from);
         change.bass = Some(bare);
-        Some(Candidate { change, why: Reason::BareBeginning { seconds: bare }, score: 2.8 + score + (like - NOTES_FIT) })
+        let calm = self.calm(&change, bare)?;
+        Some(Candidate { change, why: Reason::BareBeginning { seconds: bare }, score: 2.8 + score + (like - NOTES_FIT) + calm })
+    }
+
+    /// What it is worth that the chords of both songs meet: of two bars with the same mean the one in which they do wins.
+    /// `None` when they rub too much somewhere in the first `seconds`, or when it is not known.
+    fn calm(&self, change: &Change, seconds: f64) -> Option<f64> {
+        let rub = rub(&self.old.song.notes, &self.new.song.notes, change, seconds).filter(|r| *r <= NOTES_RUB)?;
+        Some(NOTES_RUB / 2.0 - rub)
     }
 
     /// Both play with their beats together, and the bass changes over once.
@@ -374,10 +385,11 @@ impl Pair<'_> {
                         ];
                     }
                     change.bass = Some(over);
+                    let Some(calm) = self.calm(&change, length) else { continue };
                     let phrase = old.phrases.iter().any(|p| (p - end).abs() < 0.1);
                     // The best changes sit where one of the two is almost bare.
                     let bare = old_level.mean(begin, end).is_some_and(|m| m < old_level.loud - 4.0) || new.opening().is_some_and(|o| o < -4.0);
-                    let score = 2.6 + (like - NOTES_FIT) + if phrase { 0.2 } else { 0.0 } + if bare { 0.4 } else { 0.0 } - self.lost(end);
+                    let score = 2.6 + (like - NOTES_FIT) + calm + if phrase { 0.2 } else { 0.0 } + if bare { 0.4 } else { 0.0 } - self.lost(end);
                     let why = if old_step == new_step { Reason::TogetherFor { bars } } else { Reason::TwiceTheTempo { bars } };
                     found.push(Candidate { change, why, score });
                 }
