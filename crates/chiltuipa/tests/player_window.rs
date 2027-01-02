@@ -1347,7 +1347,8 @@ fn deleting_a_server_playlist_asks_the_player_to_and_renaming_one_says_it_cannot
         app.key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
     }
     app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert!(app.notice.contains("The player cannot do that yet"), "got: {}", app.notice);
+    let screen = common::settle(&mut app, 100, 24);
+    assert!(screen.contains("The player cannot do that yet") && !screen.contains("Sent rename"), "{screen}");
 }
 
 #[test]
