@@ -1023,20 +1023,17 @@ fn the_key_before_a_song_that_cannot_be_mixed_fades_over() {
     assert_eq!(queue(player.api())[..2], all[..2]);
     player.api().stop();
     drop(player);
-    let (sound, last) = (heard(&room), songs_samples(&all[2]));
+    let sound = heard(&room);
+    let last = plain(&room, &all[2..]);
     // Where the last song begins: its first samples, one behind the other.
-    let begins = sound.windows(2_000).position(|piece| *piece == last[..2_000]).expect("the last song from its first sample");
+    let begins = sound.windows(2_000).position(|piece| *piece == last[..2_000]).unwrap_or_else(|| {
+        let first = sound.iter().position(|s| *s == last[1_000]);
+        panic!("the last song is not there from its first sample: {} frames, {first:?}, {:?}", sound.len(), &last[..20])
+    });
     let loud = |piece: &[i32]| piece.iter().map(|s| s.abs()).max().unwrap_or(0);
     assert!(loud(&sound[begins - 400..begins]) < 300, "the first song stops at once: {}", loud(&sound[begins - 400..begins]));
     assert!(loud(&sound[begins - 3 * RATE as usize..begins - 2 * RATE as usize]) > 10_000);
     no_files_left();
-}
-
-fn songs_samples(path: &str) -> Vec<i32> {
-    use chilpa_chiltuipa_dj_stream::{AudioSource, FileSource, ReadState};
-    let (mut source, mut all, mut buffer) = (FileSource::open(Path::new(path)).unwrap(), Vec::new(), vec![0.0; 8192]);
-    while let ReadState::Frames(n @ 1..) = source.read_frames(&mut buffer) { all.extend(buffer[..n * 2].chunks(2).map(|f| (f[0] * 32_768.0).round() as i32)); }
-    all
 }
 
 #[test]
@@ -1095,6 +1092,9 @@ fn the_page_says_what_comes_and_its_keys_switch() {
     app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     for c in ":dj\n".chars() { key(&mut app, c); }
     assert!(app.dj_page.as_ref().is_some_and(|page| page.coming.on));
+    // The key for the next song says at once what comes, and is given up with DJ mode.
+    for c in ":next\n".chars() { key(&mut app, c); }
+    assert_eq!(app.notice, into("b.flac"));
     key(&mut app, 'o');
     assert!(app.dj_page.as_ref().is_some_and(|page| !page.coming.on) && app.notice.starts_with("DJ mode is off"), "{}", app.notice);
     app.leave_dj();
