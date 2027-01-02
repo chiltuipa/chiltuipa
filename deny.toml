@@ -13,8 +13,12 @@ yanked = "deny"
 # is reviewed with every move of the pin. "no stale ignores" in ci.yml fails on
 # an entry that no longer matches.
 ignore = [
+    { id = "RUSTSEC-2024-0436", reason = "paste: waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0194", reason = "quick-xml: waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0195", reason = "quick-xml: waits for a newer chilpa-api" },
+    { id = "RUSTSEC-2026-0370", reason = "zvariant: waits for a newer chilpa-api" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names: waits for a newer chilpa-api" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0459", reason = "libsqlite3-sys: waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0633", reason = "wasmtime: waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0634", reason = "wasmtime: waits for a newer chilpa-api" },
