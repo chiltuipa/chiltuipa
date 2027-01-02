@@ -468,6 +468,8 @@ fn a_sentence_that_is_cut_at_a_breath_is_found() {
         let mut mix = good();
         let voice = Some((Voice::Rap, if singer == 0 { OLD_FROM } else { 0.0 }, 40.0, 0.12));
         if singer == 0 { mix.old.voice = voice } else { mix.new.voice = voice }
+        // Quiet enough that the voice over the whole band does not clip.
+        (mix.old.level, mix.new.level) = (0.4, 0.4);
         let (song, map) = if singer == 0 { (&mix.old, &mix.old_map) } else { (&mix.new, &mix.new_map) };
         let words = song.words();
         // The seconds from which to which there is breath behind a line.
