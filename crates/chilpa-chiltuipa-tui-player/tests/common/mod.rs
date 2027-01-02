@@ -224,7 +224,8 @@ impl Engine for FakeEngine {
             | PlayerCmd::RemoveServer(_)
             | PlayerCmd::Rate { .. }
             | PlayerCmd::SetFavorite { .. }
-            | PlayerCmd::AddToPlaylist { .. } => return Err(EngineError::Unsupported),
+            | PlayerCmd::AddToPlaylist { .. }
+            | PlayerCmd::DeletePlaylist(_) => return Err(EngineError::Unsupported),
             PlayerCmd::ServerSetup(action) => {
                 use chilpa_chiltuipa_remote::ServerSetupCmd;
                 match action {

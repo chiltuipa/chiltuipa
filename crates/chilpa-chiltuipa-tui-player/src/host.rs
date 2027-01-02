@@ -919,6 +919,8 @@ impl<E: Engine> Core<E> {
                 }
                 player(&mut self.engine, PlayerCmd::AddToPlaylist { playlist, tracks })
             }
+            Cmd::DeletePlaylist { playlist } if playlist <= 0 => bad(),
+            Cmd::DeletePlaylist { playlist } => player(&mut self.engine, PlayerCmd::DeletePlaylist(playlist)),
             // Handled in frame() where the client id and client list are visible.
             Cmd::EndIfIdle => CmdResult::Err { code: Code::Busy, args: Vec::new() },
             // Not in the first version.

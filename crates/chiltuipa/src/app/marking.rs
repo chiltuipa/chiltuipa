@@ -310,14 +310,11 @@ impl App {
             return self.paste_into_queue();
         }
         let Some((id, is_local)) = self.editable_playlist() else { return };
-        if id < 0 {
-            self.notice = self.api.t("That playlist is not changed from here yet");
-            return;
-        }
         let asked = self.copied.len();
         if !is_local {
-            // A server takes songs at the end only, and only those it has itself.
-            let ids: Vec<i64> = self.copied.iter().map(|row| row.id).filter(|id| *id > 0).collect();
+            // A server or plugin takes songs at the end only, and only those it has itself (a plugin's are below 0 until
+            // the library keeps them).
+            let ids: Vec<i64> = self.copied.iter().map(|row| row.id).filter(|song| *song > 0 || (id < 0 && *song < 0)).collect();
             if ids.len() < asked {
                 self.notice = self.api.t("That playlist takes only tracks of its own source");
                 return;

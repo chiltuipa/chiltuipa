@@ -25,8 +25,6 @@ pub enum Why {
     NotNow,
     /// It takes only the tracks of its own source.
     OtherSource,
-    /// A plugin's playlist: changed in its own program, not from here yet.
-    NotHere,
 }
 
 impl fmt::Display for Why {
@@ -36,7 +34,6 @@ impl fmt::Display for Why {
             Why::ReadOnly => "read only",
             Why::NotNow => "its server cannot take changes now",
             Why::OtherSource => "takes only tracks of its own source",
-            Why::NotHere => "not changed from here yet",
         })
     }
 }
@@ -73,11 +70,11 @@ pub enum DeleteRefusal {
     Source,
 }
 
-/// Whether a playlist may be deleted from here: only the library's own that the facade says is
-/// open (`mixed` is the library's own). Everything else is refused, and a missing owner name
-/// reads as "its source", never as an empty name.
+/// Whether a playlist may be deleted from here: one the facade says the listener may change, in the
+/// library (`mixed`) or at its server or plugin. A read-only one is refused, and a missing owner
+/// name reads as "its source", never as an empty name.
 pub fn delete_refusal(mixed: bool, writable: bool, origin: &str) -> Option<DeleteRefusal> {
-    if mixed && writable {
+    if writable {
         return None;
     }
     let origin = plain(origin, MAX_ORIGIN);
@@ -100,11 +97,12 @@ mod tests {
     }
 
     #[test]
-    fn only_the_librarys_own_open_playlist_is_deleted() {
+    fn only_a_playlist_that_may_be_changed_is_deleted() {
         assert_eq!(delete_refusal(true, true, ""), None);
         assert_eq!(delete_refusal(true, false, ""), Some(DeleteRefusal::Source));
-        assert_eq!(delete_refusal(false, true, "Home"), Some(DeleteRefusal::Of("Home".into())));
-        assert_eq!(delete_refusal(false, true, "  \u{1b}\n"), Some(DeleteRefusal::Source));
+        assert_eq!(delete_refusal(false, true, "Home"), None);
+        assert_eq!(delete_refusal(false, false, "Home"), Some(DeleteRefusal::Of("Home".into())));
+        assert_eq!(delete_refusal(false, false, "  \u{1b}\n"), Some(DeleteRefusal::Source));
         assert_eq!(delete_refusal(false, false, ""), Some(DeleteRefusal::Source));
     }
 }

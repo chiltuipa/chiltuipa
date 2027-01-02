@@ -233,6 +233,9 @@ msgstr[1] "Artiesten delen een album ({})"
 msgid "Asked to sync \"{}\"."
 msgstr "Synchronisatie van “{}” gevraagd."
 
+msgid "Asked {} to delete {}; it leaves the list once it is gone there"
+msgstr "{} is gevraagd {} te verwijderen; hij verdwijnt uit de lijst zodra hij daar weg is"
+
 msgid "Asking who sounds alike…"
 msgstr "Vragen wie er hetzelfde klinkt…"
 
@@ -397,6 +400,9 @@ msgid "Delete the smart playlist {}? y deletes, n keeps it"
 msgid_plural "Delete the smart playlist {}? y deletes, n keeps it"
 msgstr[0] "Slimme afspeellijst {} verwijderen? y verwijdert, n behoudt"
 msgstr[1] "Slimme afspeellijst {} verwijderen? y verwijdert, n behoudt"
+
+msgid "Delete {} on {}? y deletes it there, n keeps it"
+msgstr "{} op {} verwijderen? y verwijdert hem daar, n houdt hem"
 
 msgid "Delete {}? y/n"
 msgid_plural "Delete {}? y/n"
@@ -2384,9 +2390,6 @@ msgstr "nieuwst toegevoegd eerst"
 msgid "no date"
 msgstr "geen datum"
 
-msgid "not changed from here yet"
-msgstr "hier nog niet te wijzigen"
-
 msgid "offline mode"
 msgstr "offlinemodus"
 
@@ -2697,6 +2700,9 @@ msgid "{} song was taken out"
 msgid_plural "{} songs were taken out"
 msgstr[0] "{} nummer is eruit gehaald"
 msgstr[1] "{} nummers zijn eruit gehaald"
+
+msgid "{} takes at most {} songs at once"
+msgstr "{} neemt hoogstens {} nummers tegelijk"
 
 msgid "{} takes no arguments."
 msgstr "{} neemt geen argumenten aan."

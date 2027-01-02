@@ -82,6 +82,7 @@ fn hangul_delete_confirm_keeps_answer_and_fits_80_columns() {
     app.confirm = Some(Confirm {
         id: 1,
         name: "아주긴한국어재생목록이름가나다라마바사아자차카타파하가나다라마바사아자차카타파하".into(),
+        origin: String::new(),
         smart: false,
     });
     let buffer = draw_buffer(&mut app, 80, 24);

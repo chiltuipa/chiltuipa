@@ -14,7 +14,7 @@
 //! only after the question was drawn (`may_answer`).
 
 use super::{App, Item, Rows};
-use chilpa_api::navigation::{Route, Screen};
+use chilpa_api::navigation::Screen;
 use chilpa_chiltuipa_playlists::{parse, Choice, Command, CommandError, Confirm, NameError, PickError, Picker, Why};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
@@ -174,7 +174,6 @@ impl App {
             PickError::NoRow => self.api.t("No playlist matches; type a name to make one"),
             PickError::NotAccepted(_, Why::ReadOnly) => self.api.t("That playlist is read only"),
             PickError::NotAccepted(_, Why::NotNow) => self.api.t("That playlist's server cannot take changes now"),
-            PickError::NotAccepted(_, Why::NotHere) => self.api.t("That playlist is not changed from here yet"),
             PickError::NotAccepted(_, Why::OtherSource) => self.api.t("That playlist takes only tracks of its own source"),
             PickError::Name(why) => self.name_wrong(why),
         }
@@ -244,8 +243,12 @@ impl App {
         if let Some(why) = self.not_deleted_here(id, &name) {
             return Err(why);
         }
+        let owner = self.owner_of_playlist(id);
         self.leave_page();
-        self.confirm = Some(Confirm::new(id, &name));
+        self.confirm = Some(match owner {
+            Some((_, origin)) => Confirm::at(id, &name, &origin),
+            None => Confirm::new(id, &name),
+        });
         Ok(())
     }
 
@@ -295,24 +298,35 @@ impl App {
                     self.notice = why;
                     return;
                 }
+                if let Some((_, origin)) = self.owner_of_playlist(ask.id) {
+                    self.delete_at_source(ask.id, &ask.name, &origin);
+                    return;
+                }
                 self.api.delete_playlist(ask.id);
                 // The call returns nothing: say "Deleted" only when the playlist is gone.
-                let gone = self.api.playlist(ask.id).is_none();
-                if gone {
-                    // A tab that was on it goes back to where it came from.
-                    self.tabs.forget(&Route { screen: Screen::Playlist, id: ask.id, key: String::new() });
-                }
-                self.mix_note_places();
-                self.pages.clear();
-                self.searched.clear();
-                self.load();
-                self.notice = if gone {
-                    self.api.tf("Deleted the playlist {}", "Deleted the playlist {}", 1, &[&ask.name])
+                if self.api.playlist(ask.id).is_none() {
+                    self.playlist_deleted(ask.id, &ask.name);
                 } else {
-                    self.api.tf("{} was not deleted; it is still there", "{} was not deleted; it is still there", 1, &[&ask.name])
-                };
+                    self.reread_pages();
+                    self.notice = self.api.tf("{} was not deleted; it is still there", "{} was not deleted; it is still there", 1, &[&ask.name]);
+                }
             }
         }
+    }
+
+    /// Leaves the pages of a playlist that is gone, reads the others again and says so.
+    pub(super) fn playlist_deleted(&mut self, id: i64, name: &str) {
+        // A tab that was on it goes back to where it came from.
+        self.tabs.forget(&super::server_playlists::playlist_route(id));
+        self.reread_pages();
+        self.notice = self.api.tf("Deleted the playlist {}", "Deleted the playlist {}", 1, &[name]);
+    }
+
+    fn reread_pages(&mut self) {
+        self.mix_note_places();
+        self.pages.clear();
+        self.searched.clear();
+        self.load();
     }
 
     // --- adding -------------------------------------------------------------
@@ -448,6 +462,11 @@ impl App {
             return;
         }
         let name = self.api.playlist(id).map(|p| Self::shown_name(&p)).unwrap_or_default();
+        if id < 0 {
+            // The window has the plugin loaded itself, also beside a player.
+            self.add_at_plugin(id, &name, ids);
+            return;
+        }
         let owner = self.owner_of_playlist(id);
         if self.is_remote() && owner.is_some() {
             if let Some((origin_name, origin)) = owner {
@@ -470,24 +489,13 @@ impl App {
                 }
                 let added = new_ids.len();
                 let cmd = chilpa_chiltuipa_remote::Cmd::AddToPlaylist { playlist: id, tracks: new_ids };
-                let super::Playback::Remote(r) = &mut self.playback else { return };
-                match r.player.send(cmd) {
-                    Ok(()) => {
-                        // Until the player answers, the window is busy: it ticks fast and shows the answer (or the refusal of an older player) at once.
-                        r.marks_pending = true;
-                        self.notice = self.api.tf(
-                            "Sent {} track to {} on {}; it shows once the server has taken it",
-                            "Sent {} tracks to {} on {}; they show once the server has taken them",
-                            added as i64,
-                            &strs(&counted(added, &[&origin_name, &origin])),
-                        );
-                    }
-                    Err(why) => {
-                        self.notice = why.text();
-                        if why == crate::player::client::Refused::Lost {
-                            self.restart_player();
-                        }
-                    }
+                if self.send_playlist_change(cmd) {
+                    self.notice = self.api.tf(
+                        "Sent {} track to {} on {}; it shows once the server has taken it",
+                        "Sent {} tracks to {} on {}; they show once the server has taken them",
+                        added as i64,
+                        &strs(&counted(added, &[&origin_name, &origin])),
+                    );
                 }
             }
             return;

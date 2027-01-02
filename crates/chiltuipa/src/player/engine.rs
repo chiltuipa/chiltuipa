@@ -1334,6 +1334,17 @@ impl Engine for FacadeEngine {
                     return Err(EngineError::Failed);
                 }
             }
+            PlayerCmd::DeletePlaylist(playlist) => {
+                // Only a server's: one of the library's own is the window's to delete, after its question.
+                let Some(list) = self.api.playlist(playlist) else { return Err(EngineError::NotFound) };
+                if list.mixed || !list.writable {
+                    return Err(EngineError::Failed);
+                }
+                self.api.delete_playlist(playlist);
+                if !crate::app::change_sent(&mut self.api, playlist) && self.api.playlist(playlist).is_some() {
+                    return Err(EngineError::Failed);
+                }
+            }
             PlayerCmd::ServerSetup(action) => {
                 use chilpa_chiltuipa_remote::ServerSetupCmd;
                 match action {

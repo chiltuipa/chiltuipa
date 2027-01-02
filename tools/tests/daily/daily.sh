@@ -328,7 +328,8 @@ part_c() {
     typeline ":playlists"; seen "C7 the playlist of the server is listed" "Server Mix" 20
     key Home Enter; seen "C7 and opens" "Lantern" 10
     typeline ":playlist play"; seen "C7 and plays from the server" "▶ Lantern" 40
-    key D; seen "C7 it is not deleted from here" "it is not deleted from here" 5
+    key D; seen "C7 deleting it asks and names the place" "y deletes it there" 5
+    key n; seen "C7 no keeps it" "Kept Server Mix" 5
     key C-q; seen "C8 quit leaves with exit code 0" "left with 0" 10
     terminal_clean "C8 the terminal is clean after quitting"
     find "$M" -type f -exec sha256sum {} + | sort -k2 | cmp -s - "$OUT/c-before.txt"; check "C8 no music file was changed" $? "the sums differ"

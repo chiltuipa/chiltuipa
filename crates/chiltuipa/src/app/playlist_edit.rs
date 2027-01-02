@@ -25,8 +25,9 @@
 //! - Server playlists send each edit through Chilpa's server writer as one
 //!   change and never push onto the local undo stack, because writes are
 //!   asynchronous and the server may change the playlist meanwhile.
-//! - Plugin playlists (`id < 0`) refuse rename, remove and paste (no facade
-//!   wrapper yet), and never drop tracks silently.
+//! - Plugin playlists (`id < 0`) refuse rename and remove (Chilpa's plugins
+//!   have no such call), take pasted songs at their end, and never drop tracks
+//!   silently.
 
 use super::playlists::{counted, strs};
 use super::{App, Item, Rows};
@@ -182,6 +183,10 @@ impl App {
         }
         let is_local = playlist.mixed;
         self.api.rename_playlist(id, new_name);
+        if !is_local && !super::change_sent(&mut self.api, id) && self.api.playlist(id).is_none_or(|p| p.name != new_name) {
+            // Beside a player this window has no connection to the server, and the player is not asked for this.
+            return Err(if self.is_remote() { self.api.t("The player cannot do that yet") } else { self.refused_or(self.api.t("The playlist could not be renamed")) });
+        }
         if is_local {
             let after_name = self.api.playlist(id).map(|p| Self::shown_name(&p)).unwrap_or_default();
             if after_name != new_name {

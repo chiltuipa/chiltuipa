@@ -611,7 +611,7 @@ fn korean_playlist_screens_headings_and_two_disc_album() {
     let _ = draw(&mut app, 100, 30);
 
     // 1. Delete confirmation in Korean (name untouched, question and y/n prompt in Korean).
-    app.confirm = Some(Confirm { id: pid, name: "Road trip".into(), smart: false });
+    app.confirm = Some(Confirm { id: pid, name: "Road trip".into(), origin: String::new(), smart: false });
     let confirm_screen = draw(&mut app, 100, 30);
     assert!(confirm_screen.contains("Road trip"), "playlist name must stay untouched:\n{confirm_screen}");
     assert!(confirm_screen.contains("y 삭제, n 유지"), "Korean delete prompt expected:\n{confirm_screen}");

@@ -1299,10 +1299,10 @@ fn adding_more_than_5000_tracks_to_server_playlist_refuses_before_sending() {
 }
 
 #[test]
-fn deleting_a_server_playlist_is_refused_with_the_servers_name() {
+fn deleting_a_server_playlist_asks_the_player_to_and_renaming_one_says_it_cannot() {
     let _turn = common::turn();
     seed_server_playlist();
-    let (_script, mut app, _s) = Script::join("Song");
+    let (_script, mut app, mut s) = Script::join("Song");
 
     let pid = app.api.playlists().into_iter().find(|p| p.name == "Big Server Mix").expect("Big Server Mix").id;
     app.run("commands.open", &Value::Null);
@@ -1321,8 +1321,33 @@ fn deleting_a_server_playlist_is_refused_with_the_servers_name() {
     }
     assert!(found, "Big Server Mix must be in the playlist list");
     app.key(KeyEvent::new(KeyCode::Char('D'), KeyModifiers::SHIFT));
-    assert!(app.confirm.is_none(), "must not open delete confirmation for a server playlist");
-    assert!(app.notice.contains("Big Server Mix") && app.notice.contains("not deleted from here"), "got: {}", app.notice);
+    assert!(app.confirm.as_ref().is_some_and(|ask| ask.id == pid && !ask.origin.is_empty()), "the question names the server: {:?}", app.confirm);
+    common::settle(&mut app, 80, 24);
+    app.key(KeyEvent::new(KeyCode::Char('y'), KeyModifiers::NONE));
+    assert!(app.notice.starts_with("Asked ") && app.notice.contains("to delete Big Server Mix"), "got: {}", app.notice);
+    assert!(app.busy(), "waiting for the player's answer");
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    loop {
+        if let Some(Message::Command { req, cmd: Cmd::DeletePlaylist { playlist } }) = read_frame(&mut s).unwrap() {
+            assert_eq!(playlist, pid);
+            write_frame(&mut s, &Message::Done { req, result: CmdResult::Err { code: Code::Unsupported, args: vec![] } }).unwrap();
+            break;
+        }
+    }
+    wait_for("the answer of an older player", || {
+        app.tick();
+        app.notice.contains("The player cannot do that yet") && !app.busy()
+    });
+    assert!(app.api.playlist(pid).is_some());
+
+    // A new name is not handed to the player: the window must not say that it was sent.
+    app.notice.clear();
+    app.run("commands.open", &Value::Null);
+    for c in "playlist rename Other".chars() {
+        app.key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+    }
+    app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(app.notice.contains("The player cannot do that yet"), "got: {}", app.notice);
 }
 
 #[test]

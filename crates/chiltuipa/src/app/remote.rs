@@ -69,7 +69,7 @@ pub struct Remote {
     pub(super) setup_begin: bool,
     /// Refusal code when a pending `ServerSetup` command got `Code::Busy`, or any refusal of `Begin`.
     pub(super) setup_refused: Option<chilpa_chiltuipa_remote::Code>,
-    /// True after sending a `Rate`, `SetFavorite`, or `AddToPlaylist` command until the player answers.
+    /// True after sending a `Rate`, `SetFavorite`, `AddToPlaylist`, or `DeletePlaylist` command until the player answers.
     pub(super) marks_pending: bool,
     /// Pending optimistic favorite states by track id while `SetFavorite` commands are in flight.
     pub(super) pending_favorites: HashMap<i64, bool>,
@@ -263,7 +263,7 @@ impl App {
         }
     }
 
-    /// Whether the setup of a music server, a mark or an add to a server playlist still waits for the player's answer.
+    /// Whether the setup of a music server, a mark or a change of a server playlist still waits for the player's answer.
     /// Other commands do not count: a window that only waits for an answer is not busy (`busy` decides how fast the
     /// window ticks, and `:output` of a window of a player resolves at once).
     pub(super) fn remote_busy(&self) -> bool {
@@ -281,7 +281,7 @@ impl App {
         true
     }
 
-    /// True once when a pending `Rate`, `SetFavorite`, or `AddToPlaylist` command has been answered by the player.
+    /// True once when a pending `Rate`, `SetFavorite`, `AddToPlaylist`, or `DeletePlaylist` command has been answered by the player.
     pub(super) fn remote_marks_answered(&mut self) -> bool {
         let super::Playback::Remote(r) = &mut self.playback else { return false };
         if !r.marks_pending || r.player.waiting() > 0 {

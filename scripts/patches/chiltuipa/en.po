@@ -233,6 +233,9 @@ msgstr[1] ""
 msgid "Asked to sync \"{}\"."
 msgstr ""
 
+msgid "Asked {} to delete {}; it leaves the list once it is gone there"
+msgstr ""
+
 msgid "Asking who sounds alike…"
 msgstr ""
 
@@ -397,6 +400,9 @@ msgid "Delete the smart playlist {}? y deletes, n keeps it"
 msgid_plural "Delete the smart playlist {}? y deletes, n keeps it"
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "Delete {} on {}? y deletes it there, n keeps it"
+msgstr ""
 
 msgid "Delete {}? y/n"
 msgid_plural "Delete {}? y/n"
@@ -2384,9 +2390,6 @@ msgstr ""
 msgid "no date"
 msgstr ""
 
-msgid "not changed from here yet"
-msgstr ""
-
 msgid "offline mode"
 msgstr ""
 
@@ -2697,6 +2700,9 @@ msgid "{} song was taken out"
 msgid_plural "{} songs were taken out"
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "{} takes at most {} songs at once"
+msgstr ""
 
 msgid "{} takes no arguments."
 msgstr ""

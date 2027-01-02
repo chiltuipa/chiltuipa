@@ -115,6 +115,7 @@ struct ServerState {
     al2_gets: AtomicUsize,
     playlists_gets: AtomicUsize,
     playlist_updates: AtomicUsize,
+    playlist_deletes: AtomicUsize,
     playlist_add_queries: Mutex<Vec<String>>,
     set_ratings: AtomicUsize,
     artist_info_gets: AtomicUsize,
@@ -161,6 +162,7 @@ fn start_server() -> (String, Arc<ServerState>) {
         al2_gets: AtomicUsize::new(0),
         playlists_gets: AtomicUsize::new(0),
         playlist_updates: AtomicUsize::new(0),
+        playlist_deletes: AtomicUsize::new(0),
         playlist_add_queries: Mutex::new(Vec::new()),
         set_ratings: AtomicUsize::new(0),
         artist_info_gets: AtomicUsize::new(0),
@@ -260,6 +262,11 @@ fn start_server() -> (String, Arc<ServerState>) {
                                 } else {
                                     json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","artistInfo2":{"similarArtist":[]}}}"#)
                                 }
+                            }
+                            "deletePlaylist" => {
+                                assert!(path.contains("id=pl1"), "{path}");
+                                st.playlist_deletes.fetch_add(1, Ordering::SeqCst);
+                                json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#)
                             }
                             "updatePlaylist" => {
                                 st.playlist_add_queries.lock().unwrap().push(path.to_string());
@@ -934,6 +941,15 @@ fn window_on_a_running_player_adds_song_to_server_playlist() {
     until("server receives updatePlaylist request", Duration::from_secs(20), || state.playlist_updates.load(Ordering::SeqCst) >= 1);
     let queries = state.playlist_add_queries.lock().unwrap().clone();
     assert!(queries.iter().any(|q| q.contains("playlistId=pl1") && q.contains("songIdToAdd=tr1")), "unexpected playlist queries: {queries:?}");
+
+    // The same playlist is deleted through the player too, and the window says so once it is gone.
+    win.send(b":playlists Server Mix\r");
+    win.wait_for("1 of ");
+    win.send(b"D");
+    win.wait_for("y deletes it there");
+    win.send(b"y");
+    win.wait_for("Deleted the playlist Server Mix");
+    assert_eq!(state.playlist_deletes.load(Ordering::SeqCst), 1);
     state.stop.store(true, Ordering::SeqCst);
 }
 

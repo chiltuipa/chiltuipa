@@ -58,7 +58,6 @@ impl fmt::Display for PickError {
             PickError::NoRow => f.write_str("No playlist matches; type a name to make one"),
             PickError::NotAccepted(_, Why::ReadOnly) => f.write_str("That playlist is read only"),
             PickError::NotAccepted(_, Why::NotNow) => f.write_str("That playlist's server cannot take changes now"),
-            PickError::NotAccepted(_, Why::NotHere) => f.write_str("That playlist is not changed from here yet"),
             PickError::NotAccepted(_, Why::OtherSource) => f.write_str("That playlist takes only tracks of its own source"),
             PickError::Name(why) => why.fmt(f),
         }

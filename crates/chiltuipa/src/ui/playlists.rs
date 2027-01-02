@@ -55,6 +55,8 @@ pub fn draw(frame: &mut Frame, app: &App, look: &Look, area: Rect) {
         // The name is cut, never the answer: "y deletes, n keeps it" is always on the line.
         let wide = |name: &str| if ask.smart {
             crate::lang::tf("Delete the smart playlist {}? y deletes, n keeps it", "Delete the smart playlist {}? y deletes, n keeps it", 1, &[name])
+        } else if !ask.origin.is_empty() {
+            crate::lang::t_args("Delete {} on {}? y deletes it there, n keeps it", &[name, &ask.origin])
         } else {
             crate::lang::tf("Delete the playlist {}? y deletes, n keeps it", "Delete the playlist {}? y deletes, n keeps it", 1, &[name])
         };

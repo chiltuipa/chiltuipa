@@ -8,17 +8,43 @@
 //!
 //! Invariants: an owner is shown by the name the listener gave the server (or
 //! the plugin's name), never an address, a user name or a token; a playlist
-//! of a server or plugin is never deleted from here; adding goes only to a
+//! of a server or plugin is deleted only after a question that names where,
+//! and "Deleted" is said only once it is gone; adding goes only to a
 //! playlist the facade says is open now, and the others are listed with the
 //! reason in words; playing a playlist of a server first asks whether the
 //! server answers (the same gate as a track), on a thread, so keys stay live
 //! and the queue is untouched when it does not answer.
 
 use super::{App, Item, Rows};
+use chilpa_api::navigation::{Route, Screen};
 use chilpa_api::Playlist;
 use super::playlists::{counted, strs};
 use chilpa_chiltuipa_playlists::{delete_refusal, marked, plain, DeleteRefusal, Target, Why, MAX_ORIGIN};
 use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
+
+/// The most songs Chilpa hands to a plugin's playlist at once.
+const MAX_AT_PLUGIN: usize = 100;
+
+/// How long a deletion that was sent is looked after. A server or plugin that refuses it is named in Chilpa's own words.
+const LOOKED_AFTER: Duration = Duration::from_secs(60);
+
+/// The deletions that were sent and are not seen done yet.
+#[derive(Default)]
+pub(super) struct Deletions {
+    /// Each playlist, its name as shown and since when.
+    sent: Vec<(i64, String, Instant)>,
+    looked: Option<Instant>,
+}
+
+pub(super) fn playlist_route(id: i64) -> Route {
+    Route { screen: Screen::Playlist, id, key: String::new() }
+}
+
+/// Whether a change of this playlist of a server is on its way there: Chilpa's calls do not say whether they sent one.
+pub(crate) fn change_sent(api: &mut chilpa_api::Chilpa, id: i64) -> bool {
+    serde_json::from_str::<serde_json::Value>(&api.server_playlist_json(id)).is_ok_and(|said| said["pending"] == true)
+}
 
 impl App {
     /// The names the listener gave their servers, by the key their playlists carry.
@@ -137,7 +163,119 @@ impl App {
         }
     }
 
-    /// Why a playlist is not deleted from here: it is a server's or a plugin's.
+    /// Whether the plugin a playlist belongs to still works on the last change.
+    fn plugin_pending(&mut self, plugin: &str) -> bool {
+        serde_json::from_str::<serde_json::Value>(&self.api.playlist_write_state(plugin)).is_ok_and(|said| said["pending"] == true)
+    }
+
+    /// Hands a change of a server's playlist to the player, which has the connection. False when it did not go; the notice says why.
+    pub(super) fn send_playlist_change(&mut self, cmd: chilpa_chiltuipa_remote::Cmd) -> bool {
+        let super::Playback::Remote(r) = &mut self.playback else { return false };
+        match r.player.send(cmd) {
+            Ok(()) => {
+                // Until the player answers, the window is busy: it ticks fast and shows the answer (or the refusal of an older player) at once.
+                r.marks_pending = true;
+                true
+            }
+            Err(why) => {
+                self.notice = why.text();
+                if why == crate::player::client::Refused::Lost {
+                    self.restart_player();
+                }
+                false
+            }
+        }
+    }
+
+    /// Deletes a playlist at its server or plugin. It answers later: until the playlist is gone the line says only that it was asked.
+    pub(super) fn delete_at_source(&mut self, id: i64, name: &str, origin: &str) {
+        let sent = if id < 0 {
+            let Some(playlist) = self.api.playlist(id) else { return };
+            if self.plugin_pending(&playlist.source) {
+                self.notice = self.api.t("That playlist's server cannot take changes now");
+                return;
+            }
+            self.api.delete_playlist(id);
+            self.plugin_pending(&playlist.source)
+        } else if self.is_remote() {
+            if !self.send_playlist_change(chilpa_chiltuipa_remote::Cmd::DeletePlaylist { playlist: id }) {
+                return;
+            }
+            true
+        } else {
+            self.api.delete_playlist(id);
+            if self.api.playlist(id).is_none() {
+                // Made here and never sent to the server: it is gone at once.
+                self.playlist_deleted(id, name);
+                return;
+            }
+            change_sent(&mut self.api, id)
+        };
+        if !sent {
+            let still = self.api.tf("{} was not deleted; it is still there", "{} was not deleted; it is still there", 1, &[name]);
+            self.notice = if id < 0 { still } else { self.refused_or(still) };
+            return;
+        }
+        self.deletions.sent.retain(|(other, ..)| *other != id);
+        self.deletions.sent.push((id, name.to_string(), Instant::now()));
+        self.notice = crate::lang::t_args("Asked {} to delete {}; it leaves the list once it is gone there", &[origin, name]);
+    }
+
+    /// Chilpa's own words for a change of a server's playlist it just refused, else `other`.
+    pub(super) fn refused_or(&self, other: String) -> String {
+        let why = plain(&self.api.now_playing().error, 200);
+        if why.is_empty() { other } else { why }
+    }
+
+    /// Says when a playlist whose deletion was sent is gone, and leaves its page.
+    pub(super) fn deletions_tick(&mut self, library_changed: bool) -> bool {
+        const LOOK: Duration = Duration::from_secs(1);
+        if self.deletions.sent.is_empty() || (!library_changed && self.deletions.looked.is_some_and(|at| at.elapsed() < LOOK)) {
+            return false;
+        }
+        self.deletions.looked = Some(Instant::now());
+        let mut changed = false;
+        for (id, name, since) in std::mem::take(&mut self.deletions.sent) {
+            if self.api.playlist(id).is_none() {
+                if self.tabs.current() == playlist_route(id) {
+                    self.playlist_deleted(id, &name);
+                } else {
+                    // The listener went on meanwhile: the page they are on keeps its place, and the list follows by itself.
+                    self.tabs.forget(&playlist_route(id));
+                    self.playlists_checked = None;
+                    self.notice = self.api.tf("Deleted the playlist {}", "Deleted the playlist {}", 1, &[&name]);
+                }
+                changed = true;
+            } else if since.elapsed() < LOOKED_AFTER {
+                self.deletions.sent.push((id, name, since));
+            }
+        }
+        changed
+    }
+
+    /// Sends songs of a plugin to one of its playlists.
+    pub(super) fn add_at_plugin(&mut self, id: i64, name: &str, ids: &[i64]) {
+        let Some(playlist) = self.api.playlist(id) else {
+            self.notice = self.api.t("That playlist is gone");
+            return;
+        };
+        if ids.len() > MAX_AT_PLUGIN {
+            self.notice = crate::lang::t_args("{} takes at most {} songs at once", &[name, &MAX_AT_PLUGIN.to_string()]);
+            return;
+        }
+        if self.plugin_pending(&playlist.source) {
+            self.notice = self.api.t("That playlist's server cannot take changes now");
+            return;
+        }
+        let origin = Self::origin_of(&playlist, &HashMap::new());
+        self.notice = if self.api.write_source_playlist(&playlist.source, id, "", "", ids, &format!("add:{id}")) {
+            self.api.tf("Sent {} track to {} on {}; it shows once the server has taken it", "Sent {} tracks to {} on {}; they show once the server has taken them", ids.len() as i64, &strs(&counted(ids.len(), &[name, &origin])))
+        } else {
+            self.api.tf("{} cannot take these tracks", "{} cannot take these tracks", 1, &[name])
+        };
+    }
+
+    /// Why a playlist is not deleted from here: the listener may not change it.
     pub(super) fn not_deleted_here(&mut self, id: i64, name: &str) -> Option<String> {
         // A playlist the facade no longer knows is refused as well: nothing is deleted blind.
         let Some(playlist) = self.api.playlist(id) else { return Some(self.api.t("That playlist is gone")) };
@@ -159,7 +297,6 @@ impl App {
             .api
             .playlist_targets(ids, "")
             .into_iter()
-            .filter(|t| t.playlist.id >= 0)
             .map(|t| {
                 seen.insert(t.playlist.id);
                 let why = (!t.accepts).then_some(if t.playlist.writable { Why::OtherSource } else { Why::ReadOnly });
@@ -170,7 +307,7 @@ impl App {
             if playlist.mixed || seen.contains(&playlist.id) {
                 continue;
             }
-            let why = if playlist.id < 0 { Why::NotHere } else if playlist.writable { Why::NotNow } else { Why::ReadOnly };
+            let why = if playlist.writable { Why::NotNow } else { Why::ReadOnly };
             targets.push(Target { id: playlist.id, origin: Self::origin_of(&playlist, &names), name: Self::shown_name(&playlist), present: 0, accepts: false, why: Some(why) });
         }
         targets.sort_by_key(|t| (t.name.to_lowercase(), t.id));
@@ -183,7 +320,6 @@ impl App {
             Why::ReadOnly => crate::lang::t("read only"),
             Why::NotNow => crate::lang::t("its server cannot take changes now"),
             Why::OtherSource => crate::lang::t("takes only tracks of its own source"),
-            Why::NotHere => crate::lang::t("not changed from here yet"),
         }
     }
 
