@@ -35,7 +35,8 @@ What chiltuipa 0.5.1 cannot do or has not been tested on. Each line links the op
 - "Recently played" on Home and the play counts do not know a mixed song as the one of your library: it is written down by its title, artist and album only. Lyrics are not shown for it.
 - When you ban an artist while the change out of one of their songs is already under way, that change goes on to its end.
 - It is off on network speakers and while one song is repeated. While it plays, shuffle cannot be changed and the queue cannot be saved as a playlist.
-- A change that you ask for now (`c`) leaves the song that plays as the key for the next song does: there can be a very short dropout, and the change can sit a little beside the beat. All other changes follow without a gap.
+- A change that you ask for now (`c`, or the key for the next song) and a short fade after that key leave the song that plays before its file ends: there can be a very short dropout, and the change can sit a little beside the beat. All other changes follow without a gap.
+- While playback is paused, or when the music stops after this song, the key for the next song goes straight over. So it does when the song that plays cannot be read by the mixer (a music server, DSD).
 - Before the first change of a set the next song can only come now or at the end of the song that plays, not later or in another way.
 - The changes were tested with made-up music. Nobody has judged a whole evening of it by ear yet.
 
