@@ -1,6 +1,6 @@
 //! What planning costs: `cargo run --release -p chilpa-chiltuipa-dj-plan --example cost`.
 //! Made-up songs of five minutes with everything known, which is the most work there is.
-use chilpa_chiltuipa_dj_plan::{plan, Beat, Chroma, Desk, Ending, EndingKind, Mark, Song, SongNotes, Voice};
+use chilpa_chiltuipa_dj_plan::{plan, Beat, Chroma, Desk, Ending, EndingKind, Mark, Song, SongNotes, Stretch, Voice};
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
@@ -22,6 +22,7 @@ fn song(id: u64) -> Song {
             level: Some(vec![-9.0; SECONDS as usize * 10]),
             ending: Some(Ending { kind: EndingKind::Cut, certainty: 0.9 }),
             beats: Some((0..count).map(|n| Beat { time: n as f64 * beat, place: (n % 4) as u8 + 1, certainty: 0.9 }).collect()),
+            stretches: Some(vec![Stretch { from: 0.0, to: (count - 1) as f64 * beat, certainty: 0.95 }]),
             phrases: Some((0..count / 16).map(|n| Mark { time: n as f64 * 16.0 * beat, certainty: 0.9 }).collect()),
             voices: Some(voices.collect()),
             notes: Some((0..150).map(piece).map(|(from, to)| Chroma { from, to, strength, certainty: 0.9 }).collect()),

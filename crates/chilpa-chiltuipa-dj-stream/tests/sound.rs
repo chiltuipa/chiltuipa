@@ -7,6 +7,28 @@ use common::{rms, stereo_sine, temp_dir, MemSource};
 use core::f64::consts::PI;
 
 #[test]
+fn look_keeps_the_sure_stretches_of_the_beats() {
+    // A hit every half second for longer than both windows together, so there is a hole in the middle.
+    let rate = 22_050;
+    let hits = (0..rate as usize * 110).flat_map(|i| {
+        let since = (i % (rate as usize / 2)) as f64 / f64::from(rate);
+        let hit = (-40.0 * since).exp() * (2.0 * PI * 180.0 * since).cos() * 0.8;
+        [hit, hit]
+    });
+    let notes = look_source(&mut MemSource::new(rate, 2, hits.collect()), &LookOptions { beats: true, ..LookOptions::default() }).unwrap();
+    let (beats, stretches) = (notes.beats.unwrap(), notes.stretches.unwrap());
+    assert!(stretches.iter().any(|s| s.to < 46.0) && stretches.iter().any(|s| s.from > 64.0), "{stretches:?}");
+    for stretch in &stretches {
+        let within = beats.iter().filter(|b| b.time >= stretch.from && b.time <= stretch.to).count();
+        assert_eq!(within, 16, "{stretch:?}");
+        assert!(stretch.certainty > 0.0 && (stretch.to < 46.0 || stretch.from > 64.0), "{stretch:?}");
+    }
+    // Who was not asked for beats says nothing about them.
+    let silent = look_source(&mut MemSource::new(rate, 2, vec![0.0; 44_100]), &LookOptions::default()).unwrap();
+    assert!(silent.beats.is_none() && silent.stretches.is_none());
+}
+
+#[test]
 fn look_measures_loudness_marks_and_all_ending_kinds() {
     let rate = 44_100;
     let opts = LookOptions::default();

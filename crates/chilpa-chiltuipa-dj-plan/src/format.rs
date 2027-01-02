@@ -15,6 +15,8 @@ pub struct SongNotes {
     pub marks: Marks,
     pub ending: Option<Ending>,
     pub beats: Option<Vec<Beat>>,
+    /// Where every beat is right; they overlap.
+    pub stretches: Option<Vec<Stretch>>,
     /// Where a phrase begins.
     pub phrases: Option<Vec<Mark>>,
     pub voices: Option<Vec<Voice>>,
@@ -57,6 +59,14 @@ pub struct Beat {
     pub time: f64,
     /// The place in the bar: 1 is the first beat, 0 is unknown.
     pub place: u8,
+    pub certainty: f64,
+}
+
+/// From one beat to a later one, and how sure it is that every beat on the way is right and none is missing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stretch {
+    pub from: f64,
+    pub to: f64,
     pub certainty: f64,
 }
 

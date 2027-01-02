@@ -1,6 +1,6 @@
 # chilpa-chiltuipa-dj
 
-The two texts the parts of DJ mode share, so that finding beats, finding voices, planning, mixing and judging can be worked on apart. Plain data: it opens no file, makes no sound and knows no Chilpa crate. Nothing uses it yet.
+The two texts the parts of DJ mode share, so that finding beats, finding voices, planning, mixing and judging can be worked on apart. Plain data: it opens no file, makes no sound and knows no Chilpa crate. `chilpa-chiltuipa-dj-stream` uses it.
 
 - `SongNotes`: what was found out about one song. Every part that listens fills in its own fields.
 - `MixSheet`: what the mixer shall do. A program plans it, or a person writes it by hand.
@@ -27,6 +27,7 @@ Both are JSON with a `version`, today 1. `from_json` and `to_json` refuse unknow
     { "time": 0.62, "place": 1, "certainty": 0.9 },
     { "time": 1.12, "place": 2, "certainty": 0.9 }
   ],
+  "stretches": [{ "from": 0.62, "to": 8.12, "certainty": 0.9 }],
   "phrases": [{ "time": 0.62, "certainty": 0.5 }],
   "voices": [{ "from": 15.1, "to": 18.3, "certainty": 0.9 }],
   "notes": [
@@ -41,6 +42,7 @@ Both are JSON with a `version`, today 1. `from_json` and `to_json` refuse unknow
 - `level` is the loudness in LUFS every 100 ms, `-120` for digital silence.
 - `ending`: `hit`, `long_chord`, `fade`, `cut` or `unknown`.
 - `place` is the place in the bar: 1 is the first beat, 0 is unknown.
+- One entry of `stretches` says how sure it is that every beat between two beats is right and none is missing. They overlap. Single beats can each be quite sure while one of them is wrong, so two drum tracks are laid over each other only by this.
 - One entry of `voices` is one line that is sung or spoken without a pause. Two singers may overlap.
 - `strength` is C, C sharp, D and so on up to B, for each bar or each 2 s.
 

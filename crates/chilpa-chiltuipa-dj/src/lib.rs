@@ -20,7 +20,7 @@ mod sheet;
 
 pub use check::LONGEST;
 pub use error::{Error, Result};
-pub use notes::{Beat, Chroma, Ending, EndingKind, Mark, Marks, SongNotes, Voice, LEVEL_SECONDS, LOUDEST, NOTES_VERSION, SILENCE};
+pub use notes::{Beat, Chroma, Ending, EndingKind, Mark, Marks, SongNotes, Stretch, Voice, LEVEL_SECONDS, LOUDEST, NOTES_VERSION, SILENCE};
 pub use sheet::{Change, Enter, Kind, Leave, MixSheet, Point, Repeat, Song, GAIN_MOST, PAUSE_MOST, REPEATS_MOST, SHEET_VERSION, SPEED_LEAST, SPEED_MOST};
 
 use serde::de::DeserializeOwned;

@@ -5,6 +5,8 @@ mod common;
 
 use chilpa_chiltuipa_beats::{Error, Model, CERTAIN_LEAST, CERTAIN_MOST_STRETCH, CERTAIN_MOST_WITH_MODEL};
 use common::{Song, RATE};
+use std::io::Write;
+use std::time::Instant;
 
 const ANSWERS: [(f64, f64); 20] = [
     (0.48376, 1.59498), (-0.51695, 0.84459), (-1.35133, 0.39103), (-1.41910, 0.49084), (-1.29123, 0.73182),
@@ -153,4 +155,33 @@ fn thread_count_gives_bit_for_bit_identical_answer() {
             assert_eq!(raw_t, raw_one, "raw {seconds}.0s threads={threads}");
         }
     }
+}
+
+/// On GitHub's Macs this runs with every change, and the page of the run shows the time. Elsewhere by hand:
+/// `cargo test -p chilpa-chiltuipa-beats --test network faster -- --ignored`. The time does not depend on what the
+/// weights are, so the made-up ones do.
+#[test]
+#[cfg_attr(not(target_arch = "aarch64"), ignore = "the figures for x86-64 come from the example `measure` with the real model")]
+fn listening_is_faster_than_the_music() {
+    let model = Model::unchecked(&file()).unwrap();
+    let (song, _) = Song { seconds: 45.0, rate: 44_100, ..Song::default() }.play();
+    // The other tests run beside this one: the quickest of three is nearest to what it takes alone.
+    let took = |model: Option<&Model>, threads: usize| (0..3).map(|_| {
+        let begin = Instant::now();
+        let found = match model {
+            Some(model) => model.look_with_threads(&song, 44_100, 0.0, threads),
+            None => chilpa_chiltuipa_beats::look_with_threads(&song, 44_100, 0.0, threads),
+        };
+        found.unwrap();
+        begin.elapsed().as_secs_f64()
+    }).fold(f64::MAX, f64::min);
+    let (one, two, alone) = (took(Some(&model), 1), took(Some(&model), 2), took(None, 1));
+    let said = format!(
+        "45 s of music in {one:.2} s on one core, {two:.2} s on two, {alone:.2} s without the model ({}, {})",
+        std::env::consts::ARCH, std::env::consts::OS,
+    );
+    // Not `println!`, which a test that passes keeps to itself.
+    let note = if std::env::var_os("GITHUB_ACTIONS").is_some() { "::notice title=finding the beats::" } else { "" };
+    writeln!(std::io::stdout(), "\n{note}{said}").unwrap();
+    assert!(one < 45.0 && alone < 45.0, "{said}");
 }
