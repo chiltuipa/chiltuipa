@@ -102,10 +102,15 @@ impl Dj {
 
     /// On to the next song at once: the rest of this one does not come then.
     fn straight_over(&mut self, api: &mut Chilpa) -> Next {
+        self.give_up(api);
+        if self.before_next(api) { Next::Comes(None) } else { Next::Over }
+    }
+
+    /// What the key began is not wanted any more.
+    fn give_up(&mut self, api: &mut Chilpa) {
         self.going = None;
         let playing = api.now_playing().index;
         self.drop_fade(api, playing);
-        if self.before_next(api) { Next::Comes(None) } else { Next::Over }
     }
 
     fn goes_by(&mut self, by: By) {
@@ -170,7 +175,8 @@ impl Dj {
     }
 
     fn over_now(&mut self, api: &mut Chilpa) -> bool {
-        if self.straight_over(api) == Next::Over { api.next_track(); }
+        self.give_up(api);
+        self.step_over(api);
         true
     }
 
@@ -259,7 +265,7 @@ impl Dj {
             return true;
         }
         if !sounds || seconds < second { return false; }
-        if !self.before_next(api) { api.next_track(); }
+        self.step_over(api);
         true
     }
 

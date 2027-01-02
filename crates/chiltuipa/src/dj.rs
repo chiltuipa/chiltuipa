@@ -563,6 +563,11 @@ impl Dj {
         false
     }
 
+    /// On to the next song, without the rest of this one.
+    fn step_over(&mut self, api: &mut Chilpa) {
+        if !self.before_next(api) { api.next_track(); }
+    }
+
     /// The next song's file plays already, but the song before it is still heard: on to the change. False when it is not so.
     fn begin_change(&self, api: &mut Chilpa) -> bool {
         let (index, seconds) = (api.now_playing().index, api.now_playing().seconds);

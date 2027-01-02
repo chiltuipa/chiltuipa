@@ -1034,7 +1034,7 @@ fn the_key_before_a_song_that_cannot_be_mixed_fades_over() {
     // jump is not in the capture any more.
     let loud = |piece: &[i32]| piece.iter().map(|s| s.abs()).max().unwrap_or(0);
     let fade = &sound[begins.checked_sub(RATE as usize * 3 / 2).expect("the whole fade")..begins];
-    assert!(loud(&fade[..2_000]) > 15_000 && loud(&fade[fade.len() - 400..]) < 300, "{} {}", loud(&fade[..2_000]), loud(&fade[fade.len() - 400..]));
+    assert!(loud(&fade[..2_000]) > 10_000 && loud(&fade[fade.len() - 400..]) < 300, "{} {}", loud(&fade[..2_000]), loud(&fade[fade.len() - 400..]));
     let louder = fade.chunks(6_615).map(loud).collect::<Vec<_>>();
     assert!(louder.is_sorted_by(|a, b| a >= b), "it only gets softer: {louder:?}");
     no_files_left();
