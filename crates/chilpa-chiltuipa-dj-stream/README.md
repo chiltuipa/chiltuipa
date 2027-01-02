@@ -8,7 +8,7 @@ Connects the existing DJ crates:
 - `chilpa-chiltuipa-dj-plan` (planner choosing leave/enter points and change kinds)
 - `chilpa-chiltuipa-mixer` (two-deck constant-power crossfade with LR4 bass handover and peak guard)
 - `chilpa-chiltuipa-tempo` (a song at another speed with the same pitch)
-- `chilpa-chiltuipa-beats` (optional beat, bar, phrase and note analysis, with or without model file)
+- `chilpa-chiltuipa-beats` (optional beat, bar, phrase and note analysis, with or without model file); a place in the bar that is less certain than 0.4 is written as unknown
 - `chilpa-chiltuipa-voices` (optional voice/line analysis when a model file is provided)
 
 ## Commands

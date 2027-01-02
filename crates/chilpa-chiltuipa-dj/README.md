@@ -41,7 +41,7 @@ Both are JSON with a `version`, today 1. `from_json` and `to_json` refuse unknow
 - What is measured (`duration`, `rate`, `loudness`, `level`) stands as it is. What is judged has a `certainty` from 0 to 1.
 - `level` is the loudness in LUFS every 100 ms, `-120` for digital silence.
 - `ending`: `hit`, `long_chord`, `fade`, `cut` or `unknown`.
-- `place` is the place in the bar: 1 is the first beat, 0 is unknown.
+- `place` is the place in the bar: 1 is the first beat, 0 is unknown. It has no certainty of its own, so whoever writes it leaves a guess at 0.
 - One entry of `stretches` says how sure it is that every beat between two beats is right and none is missing. They overlap. Single beats can each be quite sure while one of them is wrong, so two drum tracks are laid over each other only by this.
 - One entry of `voices` is one line that is sung or spoken without a pause. Two singers may overlap.
 - `strength` is C, C sharp, D and so on up to B, for each bar or each 2 s.

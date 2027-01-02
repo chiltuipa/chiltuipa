@@ -24,9 +24,9 @@ Without the model:
 4. **First beat of the bar:** two signs are asked separately, the change of chord and the bass drum, for bars of four and of three.
 5. **Phrases:** each bar is compared with the one before it, and the four bars ahead with the four behind, in colour and notes. Phrases are counted in fours, eights or sixteens from where the changes add up most. Where no four bars differ from the four before them there is only a loop, and no phrase.
 
-With the model a small network says fifty times a second how likely a beat and a first beat are. Steps 2 and 3 then follow its answers instead of the hits, and the bars follow its first beats. The way without the model still runs beside it as a second opinion.
+With the model a small network says fifty times a second how likely a beat and a first beat are. Steps 2 and 3 then follow its answers instead of the hits, and the bars, of four, three or two beats, follow its first beats. For a bar of two there is one more sign: the big drum of a samba, which sounds long on the second of two beats, so there is more bass half a beat after it than after the beat beside it. The way without the model still runs beside it as a second opinion.
 
-**The certainty with the model** is a chance learnt from music that people marked. It rises with the model's own odds, with a steady tempo, and where the second opinion names the same beats; it falls where half, double or 3:4 of the tempo would fit as well. For the place in the bar the change of chord is the second sign. A piece in which fewer than eight beats reach 0.4 has no beat.
+**The certainty with the model** is a chance learnt from music that people marked. It rises with the model's own odds, with a steady tempo, and where the second opinion names the same beats; it falls where half, double or 3:4 of the tempo would fit as well. For the place in the bar the change of chord is the second sign, and in a bar of two the long drum. A piece in which fewer than eight beats reach 0.4 has no beat.
 
 **The certainty of a phrase** is a chance as well. It rises the further the best way to count in fours stands out from the other three, with both changes at the bar itself, and with the certainty of the bar. Its five numbers were learnt from the parts people marked in 40 songs; without the model it is multiplied by the certainty of the bar.
 
@@ -34,7 +34,7 @@ With the model a small network says fifty times a second how likely a beat and a
 
 ## The model
 
-`small0` of [Beat This!](https://github.com/CPJKU/beat_this) by Francesco Foscarin, Jan Schlüter and Gerhard Widmer, 8.5 MB, code and weights under the MIT licence. Its authors say themselves that some of the music it was taught with is under copyright. It is not in this repository, and no package has it yet; the program that uses it first brings it, with the licence text and the credit. `Model::read` takes only the file with the known checksum. The part of the file that could hold a program (a Python pickle) is never read.
+`small0` of [Beat This!](https://github.com/CPJKU/beat_this) by Francesco Foscarin, Jan Schlüter and Gerhard Widmer, 8.5 MB, code and weights under the MIT licence. Its authors say themselves that some of the music it was taught with is under copyright. It is not in this repository; packages can carry it, with the licence text and the credit ([`chilpa-chiltuipa-dj-models`](../chilpa-chiltuipa-dj-models)). `Model::read` takes only the file with the known checksum. The part of the file that could hold a program (a Python pickle) is never read.
 
 The network is calculated here, in plain Rust. With the real weights and music at 22,050 Hz its answers differ from the original program by less than 0.0002, and the spectrum in front of it by less than 0.00005. Other sample rates are changed to 22,050 Hz by a filter of this crate, not by the one of the original, so there the answers differ more (by up to 1.7 at single moments, on a scale from -12 to 10).
 
@@ -100,12 +100,16 @@ What was tried for this and left out, on the 305 pieces the numbers were learnt 
 - **Listening twice more**, to the same music 6 % faster and slower: three times the work, no better in GTZAN, a little better in Salsa.
 - **The first beat of the bar** (its certainty, the change of chord, the bass drum): no better. Whether the bar is right is a question of its own, see below.
 
-**Certainty of the place in the bar with the model**, where the beat itself was right:
+**Certainty of the place in the bar with the model**, where the beat itself was right (measured on 2 January 2027, same pieces), and what it was before this crate knew bars of two:
 
 | certainty | 0.2 | 0.4 | 0.6 | 0.7 | 0.8 |
 | --- | --- | --- | --- | --- | --- |
-| GTZAN | 74 % (5479) | 87 % (8231) | 95 % (5600) | 97 % (5243) | 100 % (788) |
-| BRID | 32 % (1098) | 26 % (1019) | **21 % (375)** | 41 % (79) | 0 % (6) |
+| GTZAN | 74 % (5447) | 86 % (8259) | 93 % (5546) | 96 % (5221) | 87 % (887) |
+| – before | 74 % (5479) | 87 % (8231) | 95 % (5600) | 97 % (5243) | 100 % (788) |
+| BRID | 38 % (471) | 52 % (610) | 92 % (276) | 98 % (786) | 100 % (562) |
+| – before | 32 % (1098) | 26 % (1019) | 21 % (375) | 41 % (79) | 0 % (6) |
+
+The price is paid in GTZAN: a few pieces with such a bass and bars of four are now counted in two, and claim up to 0.81 for it. The limits for the long drum and the certainty of a bar of two come from 24 pieces of BRID and 250 of GTZAN that are not in the table. `chilpa-chiltuipa-dj-stream` keeps a place only from 0.4 on.
 
 **Phrases**, with the model (measured on 2 January 2027). The songs are from the [RWC Music Database](https://zenodo.org/records/18656623) (CC BY-NC 4.0), the parts from the AIST Annotation for it; neither is in the repository. Of the phrases that claim so much, how many begin 4, 8, 12 or more bars after the beginning of a part, or with it; in brackets, how many begin with it, and how many phrases there are:
 
@@ -122,7 +126,7 @@ What was tried for this and left out, on the 305 pieces the numbers were learnt 
 
 ### Where it fails
 
-- **Samba and its relatives:** the first beat of the bar is wrong in most cases, also at 0.6 and 0.7, and without the model nearly always. The big drum plays on the second of two beats there, and this crate counts bars of four and three only.
+- **Samba and its relatives:** without the model the first beat of the bar is nearly always wrong, also where it claims 0.6 to 0.8 (none of 57 was right), because that way counts bars of four and three only. With the model about half of the places that claim 0.4 to 0.6 are wrong; in the pieces this was learnt from these were mostly ones without a long drum.
 - **Salsa:** high certainties are wrong as often as right, and none of the nine stretches that claim 0.8 or more was right within 40 ms (six were within 70 ms).
 - **Half and double** are the most common mistake of a beat that claims more than 0.6.
 - **Phrases:** most beginnings of parts are not found, and of those phrases that claim 0.5 to 0.6 about half are counted from the wrong bar.
