@@ -74,6 +74,7 @@ impl Room {
     fn open(dir: &Path) -> Self {
         let socket = dir.join("sound");
         let server = format!("unix:{}", socket.display());
+        // The socket lets every user in, but PulseAudio makes its runtime folder, where the socket is, private first.
         let pulse = Running::start(
             Command::new("pulseaudio")
                 .args(["-n", "--daemonize=no", "--use-pid-file=no", "--exit-idle-time=-1", "--log-level=error"])
@@ -159,23 +160,29 @@ fn millis(samples: f64) -> f64 {
 fn measure(sound: &[i16], shown: &[usize], songs: usize) -> Measured {
     let peak = sound.iter().map(|v| v.unsigned_abs()).max().unwrap_or(0);
     assert!(peak > 1000, "the renderer played nothing: {peak}");
-    // A wave of the tone is 100 samples; its highest point says which song it is, or none.
+    // A wave of the tone is 100 samples; its highest point says which song it is, or none. The recording is not
+    // in step with the tone, so where a song begins or ends a block holds a piece of a wave, which can look like
+    // another song: a block counts only when the one before or after it says the same.
     let top = SONGS[0].0;
     let song = |wave: &[i16]| {
         let level = f64::from(wave.iter().map(|v| v.unsigned_abs()).max().unwrap_or(0)) / f64::from(peak) * top;
         (0..songs).find(|n| (level - SONGS[*n].0).abs() < 1_500.0)
     };
-    let waves: Vec<_> = sound.chunks(100).map(song).collect();
+    let blocks: Vec<_> = sound.chunks(100).map(song).collect();
+    let waves: Vec<_> = (0..blocks.len())
+        .map(|i| blocks[i].filter(|_| (i > 0 && blocks[i - 1] == blocks[i]) || blocks.get(i + 1) == Some(&blocks[i])))
+        .collect();
     let (mut heard, mut silence, mut early) = (Vec::new(), Vec::new(), Vec::new());
-    let mut ended = 0;
+    let mut ended = 0_usize;
     for n in 0..songs {
         let first = waves.iter().position(|w| *w == Some(n)).unwrap_or_else(|| panic!("song {n} was not heard"));
         let last = waves.iter().rposition(|w| *w == Some(n)).unwrap();
         heard.push(waves[first..=last].iter().filter(|w| **w == Some(n)).count() as f64 * 100.0 / RATE as f64);
         if n > 0 {
-            // The longest stretch without the tone around the change of song, to the sample. The tone itself is
-            // near zero for a few samples twice in each wave.
-            let around = &sound[ended * 100..((first + 1) * 100).min(sound.len())];
+            // The longest stretch without the tone around the change of song, to the sample, with one wave more on
+            // each side for a short silence in the blocks at the edge. The tone itself is near zero for a few
+            // samples twice in each wave.
+            let around = &sound[ended.saturating_sub(1) * 100..((first + 2) * 100).min(sound.len())];
             let longest = around.split(|v| f64::from(v.unsigned_abs()) > f64::from(peak) * 0.05).map(<[i16]>::len).max().unwrap_or(0);
             silence.push(if longest > 10 { millis(longest as f64) } else { 0.0 });
             early.push(millis((first * 100) as f64 - shown[n - 1] as f64));
@@ -224,14 +231,46 @@ fn play(paths: &[String], dir: &Path, gapless: bool) -> Measured {
     measure(&sound, &shown, paths.len())
 }
 
+fn wave(level: f64, rate: u32, samples: usize) -> impl Iterator<Item = i16> {
+    (0..samples).map(move |i| ((i as f64 * 441.0 / f64::from(rate) * std::f64::consts::TAU).sin() * level) as i16)
+}
+
 fn tone(path: &Path, level: f64, rate: u32) {
-    let sound: Vec<u8> = (0..rate as usize * SECONDS)
-        .map(|i| ((i as f64 * 441.0 / f64::from(rate) * std::f64::consts::TAU).sin() * level) as i16)
+    let sound: Vec<u8> = wave(level, rate, rate as usize * SECONDS)
         .flat_map(|v| [v, v])
         .flat_map(i16::to_le_bytes)
         .collect();
     let title = path.file_stem().unwrap().to_string_lossy();
     common::sound(path, rate, &sound, &[("TIT2", &title), ("TPE1", "Band"), ("TALB", "Measured")]);
+}
+
+/// The measuring itself, without a renderer: a known silence is found wherever in a wave the recording starts.
+#[test]
+fn a_known_silence_is_measured_wherever_the_recording_starts() {
+    // In samples: none, a little over one wave, and about what the renderer leaves.
+    for gaps in [[0, 0], [120, 150], [0, 4_675], [5_336, 4_939]] {
+        for shift in 0..100 {
+            let mut sound = vec![0; 1_000 + shift];
+            let mut shown = Vec::new();
+            for (n, (level, _)) in SONGS.iter().enumerate() {
+                if n > 0 {
+                    sound.resize(sound.len() + gaps[n - 1], 0);
+                    shown.push(sound.len());
+                }
+                sound.extend(wave(*level, RATE as u32, RATE / 10));
+            }
+            sound.resize(sound.len() + 1_000, 0);
+            let measured = measure(&sound, &shown, SONGS.len());
+            for (silence, gap) in measured.silence.iter().zip(gaps) {
+                // The tone needs a few samples to rise out of the silence.
+                assert!((silence - millis(gap as f64)).abs() < 0.2, "gaps={gaps:?} shift={shift}: {measured:?}");
+            }
+            for heard in &measured.heard {
+                // Counted in whole waves of 2.3 ms; the pieces at both ends may count or not.
+                assert!((heard - 0.1).abs() < 0.01, "gaps={gaps:?} shift={shift}: {measured:?}");
+            }
+        }
+    }
 }
 
 #[test]
@@ -251,7 +290,7 @@ fn the_silence_between_songs_on_a_real_renderer() {
     let loaded = play(&paths, &dir.join("loaded"), false);
     say("each song loaded", &loaded);
     let told = play(&paths, &dir.join("told"), true);
-    say("told ahead", &told);
+    say(if told_ahead() { "told ahead" } else { "gapless on, but loaded (Chilpa unchanged)" }, &told);
 
     for measured in [&loaded, &told] {
         for heard in &measured.heard {
