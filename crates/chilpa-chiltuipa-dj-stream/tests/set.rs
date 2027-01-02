@@ -41,6 +41,12 @@ fn maker(dir: &Path, stop: &Arc<AtomicBool>) -> SetMaker {
     SetMaker::new(dir.to_path_buf(), Sound { rate: RATE, sample: SampleOut::I16 }, Models::default(), stop.clone())
 }
 
+fn names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    names.sort();
+    names
+}
+
 fn whole(made: &Made) -> Vec<f64> {
     let mut all = read(&made.song.file);
     all.extend(made.tail.iter().flat_map(|tail| read(&tail.file)));
@@ -123,5 +129,27 @@ fn what_cannot_be_read_or_is_stopped_is_told() {
     assert_eq!(set.current().map(|e| e.id), Some(1));
     stop.store(true, Ordering::Relaxed);
     assert!(set.make(None).is_err());
+    assert_eq!(names(&dir), ["a.wav", "broken.flac"], "what was begun is not left behind");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_file_that_is_there_is_not_written_over() {
+    let dir = temp_dir("set-there");
+    let (a, b) = (song(&dir, "a.wav", 12.0, 220.0, 0.4), song(&dir, "b.wav", 12.0, 330.0, 0.4));
+    let first = |set: &mut SetMaker, song: &Path| {
+        set.begin(entry(1, song)).unwrap();
+        set.make(Some(entry(2, &b)))
+    };
+    let made = first(&mut maker(&dir, &Arc::default()), &a).unwrap();
+    let (song_file, tail_file) = (made.song.file, made.tail.unwrap().file);
+    let (song, tail) = (std::fs::read(&song_file).unwrap(), std::fs::read(&tail_file).unwrap());
+    // Another maker in the same folder counts from one again.
+    assert!(first(&mut maker(&dir, &Arc::default()), &b).is_err());
+    assert!(std::fs::read(&song_file).unwrap() == song && std::fs::read(&tail_file).unwrap() == tail);
+    // And when only the second file cannot be written, the first one goes again.
+    std::fs::remove_file(&song_file).unwrap();
+    assert!(first(&mut maker(&dir, &Arc::default()), &b).is_err());
+    assert!(!song_file.exists() && std::fs::read(&tail_file).unwrap() == tail);
     let _ = std::fs::remove_dir_all(dir);
 }

@@ -99,6 +99,18 @@ pub struct Made {
     pub kind: Option<Kind>,
     /// The length of the song itself, in seconds.
     pub length: f64,
+    /// The loudness of the set it was made for, in LUFS.
+    pub loudness: f64,
+}
+
+/// The files that are being written. They go again when that does not come to its end.
+#[derive(Default)]
+struct Unfinished(Vec<PathBuf>);
+
+impl Drop for Unfinished {
+    fn drop(&mut self) {
+        for file in &self.0 { let _ = std::fs::remove_file(file); }
+    }
 }
 
 /// The models that are there. Without them the changes are plain.
@@ -140,7 +152,8 @@ pub struct SetMaker {
 }
 
 impl SetMaker {
-    /// The files are written into `dir`, which has to be there. When `stop` is set, a call that is under way returns an
+    /// The files are written into `dir`, which has to be there and is for this maker alone: it counts its files from one,
+    /// and does not write over any. When `stop` is set, a call that is under way returns an
     /// error soon.
     pub fn new(dir: PathBuf, sound: Sound, models: Models, stop: Arc<AtomicBool>) -> SetMaker {
         SetMaker { dir, sound, reference: plan::LOUDNESS, models, stop, known: HashMap::new(), current: None, written: 0 }
@@ -153,6 +166,9 @@ impl SetMaker {
     pub fn as_loud_as(&mut self, file: &Path) {
         if let Some(loud) = self.look(file).ok().and_then(|notes| notes.loudness) { self.reference = loud.max(SOFTEST); }
     }
+
+    /// The set goes on with the loudness another maker gave it ([`Made::loudness`]).
+    pub fn goes_on_as_loud_as(&mut self, loudness: f64) { self.reference = loudness; }
 
     /// What is known about a song, which is looked at when it was not yet.
     pub fn look(&mut self, file: &Path) -> Result<Arc<SongNotes>> {
@@ -222,7 +238,8 @@ impl SetMaker {
     pub fn current(&self) -> Option<&Entry> { self.current.as_ref().map(|c| &c.entry) }
 
     /// Writes the files of the current song, which the change into `next` leaves. `next` is the current song then; with
-    /// none the song is written to its end, and the set has to [`begin`](SetMaker::begin) again.
+    /// none the song is written to its end, and the set has to [`begin`](SetMaker::begin) again. After an error there is no
+    /// new file.
     pub fn make(&mut self, next: Option<Entry>) -> Result<Made> {
         let next = match next {
             Some(entry) => {
@@ -242,17 +259,20 @@ impl SetMaker {
 
         self.written += 1;
         let (song_file, tail_file) = (self.dir.join(format!("{}-song.wav", self.written)), self.dir.join(format!("{}-tail.wav", self.written)));
-        let (frames, lead, from) = self.write_song(&current, cut, &song_file)?;
+        let mut files = Unfinished::default();
+        let (frames, lead, from) = self.write_song(&current, cut, &song_file, &mut files)?;
         let song = Part { file: song_file, seconds: frames as f64 / rate, lead, from };
         let tail = match cut {
             Some(cut) if current.length - cut as f64 / rate >= SHORTEST_TAIL => {
                 let source = self.part(&current.entry.file, cut, None)?;
-                let frames = self.write_plain(source, current.gain, &current.entry, &tail_file)?;
+                let frames = self.write_plain(source, current.gain, &current.entry, &tail_file, &mut files)?;
                 Some(Part { file: tail_file, seconds: frames as f64 / rate, lead: 0.0, from: cut as f64 / rate })
             }
             _ => None,
         };
-        let made = Made { id: current.entry.id, song, tail, kind: current.incoming.as_ref().map(|i| i.change.kind), length: current.length };
+        files.0.clear();
+        let kind = current.incoming.as_ref().map(|i| i.change.kind);
+        let made = Made { id: current.entry.id, song, tail, kind, length: current.length, loudness: self.reference };
 
         if let (Some((entry, notes)), Some(change), Some(cut)) = (next, leaving, cut) {
             // Songs that follow each other on an album keep their loudness, as on the record.
@@ -281,11 +301,18 @@ impl SetMaker {
         Ok(Box::new(PartSource { deck, rate: self.sound.rate, from, until, stop: self.stop.clone() }))
     }
 
+    fn create(&self, file: &Path, files: &mut Unfinished) -> Result<WavSink> {
+        let sink = WavSink::create_new(file, self.sound.rate, CHANNELS, self.sound.sample)?;
+        // Only now: one that was there before is not ours to delete.
+        files.0.push(file.to_path_buf());
+        Ok(sink)
+    }
+
     /// Returns the frames, the second at which the song comes in and the place in it that is heard then.
-    fn write_song(&self, current: &Current, cut: Option<u64>, file: &Path) -> Result<(u64, f64, f64)> {
+    fn write_song(&self, current: &Current, cut: Option<u64>, file: &Path, files: &mut Unfinished) -> Result<(u64, f64, f64)> {
         let Some(incoming) = &current.incoming else {
             let source = self.part(&current.entry.file, 0, cut)?;
-            return Ok((self.write_plain(source, current.gain, &current.entry, file)?, 0.0, 0.0));
+            return Ok((self.write_plain(source, current.gain, &current.entry, file, files)?, 0.0, 0.0));
         };
         let before = incoming.cut as f64 / f64::from(self.sound.rate);
         let mut change = incoming.change.clone();
@@ -303,15 +330,15 @@ impl SetMaker {
             0 => self.part(&incoming.old, incoming.cut, None),
             _ => self.part(&current.entry.file, 0, cut),
         };
-        let sink = WavSink::create(file, self.sound.rate, CHANNELS, self.sound.sample)?;
+        let sink = self.create(file, files)?;
         let report = render_sheet_with_sources(&sheet, &options, Box::new(sink), &mut open)?;
         self.go_on()?;
         add_tags(file, &current.entry, self.reference)?;
         Ok((report.total_frames, lead, from))
     }
 
-    fn write_plain(&self, mut source: Box<dyn AudioSource>, gain: f64, entry: &Entry, file: &Path) -> Result<u64> {
-        let mut sink: Box<dyn StreamSink> = Box::new(WavSink::create(file, self.sound.rate, CHANNELS, self.sound.sample)?);
+    fn write_plain(&self, mut source: Box<dyn AudioSource>, gain: f64, entry: &Entry, file: &Path, files: &mut Unfinished) -> Result<u64> {
+        let mut sink: Box<dyn StreamSink> = Box::new(self.create(file, files)?);
         let mut buffer = vec![0.0; 4096 * CHANNELS];
         let mut frames = 0;
         loop {

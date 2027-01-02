@@ -15,6 +15,8 @@
 //! - The order is the listener's too. A song that was moved up because of its tempo is written down with the songs it
 //!   went past, and goes back behind them when it has not sounded by the time the mix is put back.
 //! - Only songs that were in the queue already come into it again, so a rule about what may play holds as before.
+//! - No file name is used twice: each thread writes into a folder of its own, because a file of the one before it may still
+//!   play when DJ mode is switched on again.
 //! - The files are in a folder of this run that is locked. What a run that was killed left in a saved queue is put back
 //!   when the next one starts.
 
@@ -115,13 +117,21 @@ struct Asked {
     change: bool,
 }
 
+/// What the songs of a set are made as loud as.
+enum Loud {
+    /// The song it begins behind.
+    Song(PathBuf),
+    /// The set that was switched off while one of its songs plays, in LUFS.
+    Set(f64),
+}
+
 enum Job {
     Make {
         number: u64,
         /// The place of the song that is made.
         song: u64,
-        /// The song the set begins behind, for its loudness.
-        before: Option<PathBuf>,
+        /// For a thread that does not know it yet.
+        loud: Option<Loud>,
         /// The set begins (again) with this song.
         begin: Option<Box<(Entry, Sound)>>,
         next: Vec<Entry>,
@@ -153,6 +163,7 @@ impl Drop for Worker {
     fn drop(&mut self) {
         self.quit.store(true, Ordering::Relaxed);
         self.stop.store(true, Ordering::Relaxed);
+        for done in self.done.try_iter() { remove_unwanted(&done); }
     }
 }
 
@@ -185,7 +196,7 @@ pub struct Dj {
     /// Songs that are played as they are, by their path.
     as_they_are: HashSet<String>,
     sound: Option<Sound>,
-    /// The loudness of the set is known.
+    /// The thread was told the loudness of the set.
     begun: bool,
     failures: u32,
     voices: bool,
@@ -495,9 +506,9 @@ impl Dj {
         let entries: Vec<Entry> = songs.iter().take_while(|(_, row)| self.can_mix(&row.path)).take(WINDOW + 1).map(|(i, row)| entry(*i, row)).collect();
         let Some((first, next)) = entries.split_first() else { return };
         let begin = (!change).then(|| Box::new((first.clone(), sound)));
-        let before = (!self.begun && current.is_none()).then(|| PathBuf::from(path));
+        let loud = (!self.begun).then(|| current.map_or_else(|| Loud::Song(PathBuf::from(path)), |m| Loud::Set(m.made.loudness)));
         self.number += 1;
-        let job = Job::Make { number: self.number, song: song as u64, before, begin, next: next.to_vec() };
+        let job = Job::Make { number: self.number, song: song as u64, loud, begin, next: next.to_vec() };
         if self.worker.as_ref().is_some_and(|w| w.jobs.send(job).is_ok()) {
             self.begun = true;
             self.asked = Some(Asked { song, row, behind: playing, change });
@@ -532,7 +543,7 @@ impl Dj {
         };
         let asked = if number == self.number { self.asked.take() } else { None };
         let Some(asked) = asked else {
-            if let Done::Made { made, .. } = done { remove_files(&made); }
+            remove_unwanted(&done);
             return false;
         };
         match done {
@@ -637,6 +648,11 @@ pub fn mark_sound(status: &mut String, summary: &mut String, processing: &mut St
 
 fn remove_files(made: &Made) {
     for part in [Some(&made.song), made.tail.as_ref()].into_iter().flatten() { let _ = std::fs::remove_file(&part.file); }
+}
+
+/// An answer nobody waits for any more.
+fn remove_unwanted(done: &Done) {
+    if let Done::Made { made, .. } = done { remove_files(made); }
 }
 
 fn entry(index: usize, row: &TrackRow) -> Entry {
@@ -816,14 +832,20 @@ fn left_behind() -> Vec<PathBuf> {
 
 fn new_folder() -> std::io::Result<Folder> {
     static RUNS: AtomicU64 = AtomicU64::new(0);
-    let path = all_folders().join(format!("{}-{}", std::process::id(), RUNS.fetch_add(1, Ordering::Relaxed)));
-    // Of a process that had the same number.
-    let _ = std::fs::remove_dir_all(&path);
     let mut builder = std::fs::DirBuilder::new();
-    builder.recursive(true);
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(&path)?;
+    builder.recursive(true).create(all_folders())?;
+    builder.recursive(false);
+    let path = loop {
+        let path = all_folders().join(format!("{}-{}", std::process::id(), RUNS.fetch_add(1, Ordering::Relaxed)));
+        match builder.create(&path) {
+            Ok(()) => break path,
+            // Of another process with the same number, which may run: in a container the numbers are its own.
+            Err(why) if why.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(why) => return Err(why),
+        }
+    };
     let lock = File::create(path.join(LOCK))?;
     lock.try_lock().map_err(std::io::Error::other)?;
     Ok(Folder { path, spent: AtomicBool::new(false), _lock: lock })
@@ -843,12 +865,19 @@ fn start_thread(work: impl FnOnce() + Send + 'static) -> std::io::Result<std::th
 }
 
 fn start_worker(folder: Arc<Folder>) -> std::io::Result<Worker> {
+    static THREADS: AtomicU64 = AtomicU64::new(0);
+    let own = folder.path.join(THREADS.fetch_add(1, Ordering::Relaxed).to_string());
+    std::fs::create_dir(&own)?;
     let (jobs, waiting) = channel();
     let (told, done) = channel();
     let (stop, quit) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
     let worker = Worker { jobs, done, stop: stop.clone(), quit: quit.clone() };
     // After a fault its channel is closed, and the music goes on without it.
-    start_thread(move || work(&folder.path, &waiting, &told, &stop, &quit))?;
+    start_thread(move || {
+        // The folder of the run stays as long as the thread.
+        let _folder = folder;
+        work(&own, &waiting, &told, &stop, &quit);
+    })?;
     Ok(worker)
 }
 
@@ -884,18 +913,23 @@ fn work(folder: &Path, waiting: &Receiver<Job>, told: &Sender<Done>, stop: &Arc<
         };
         if quit.load(Ordering::Relaxed) { return; }
         stop.store(false, Ordering::Relaxed);
-        let Job::Make { number, song, before, begin, next } = job;
+        let Job::Make { number, song, loud, begin, next } = job;
         later = next.iter().rev().map(|entry| entry.file.clone()).filter(|file| !set.is_known(file)).collect();
-        let done = make(&mut set, number, song, before, begin.map(|b| *b), &next);
-        if quit.load(Ordering::Relaxed) || told.send(done).is_err() { return; }
+        let done = make(&mut set, number, song, loud, begin.map(|b| *b), &next);
+        if quit.load(Ordering::Relaxed) { return remove_unwanted(&done); }
+        if let Err(unheard) = told.send(done) { return remove_unwanted(&unheard.0); }
         let keep: Vec<&Path> = next.iter().map(|entry| entry.file.as_path()).chain(set.current().map(|entry| entry.file.as_path())).collect();
         let keep: Vec<PathBuf> = keep.into_iter().map(Path::to_path_buf).collect();
         set.keep_only(&keep.iter().map(PathBuf::as_path).collect::<Vec<_>>());
     }
 }
 
-fn make(set: &mut SetMaker, number: u64, song: u64, before: Option<PathBuf>, begin: Option<(Entry, Sound)>, next: &[Entry]) -> Done {
-    if let Some(before) = before { set.as_loud_as(&before); }
+fn make(set: &mut SetMaker, number: u64, song: u64, loud: Option<Loud>, begin: Option<(Entry, Sound)>, next: &[Entry]) -> Done {
+    match loud {
+        Some(Loud::Song(before)) => set.as_loud_as(&before),
+        Some(Loud::Set(loudness)) => set.goes_on_as_loud_as(loudness),
+        None => {}
+    }
     if let Some((first, sound)) = begin {
         set.sounds_like(sound);
         if set.begin(first).is_err() { return Done::AsItIs { number }; }

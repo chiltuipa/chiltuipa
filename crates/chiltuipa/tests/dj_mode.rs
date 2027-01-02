@@ -236,6 +236,34 @@ fn the_player_mixes_too_and_off_gives_the_queue_back_as_it_was() {
     no_files_left();
 }
 
+/// The file that plays is one of the thread that was switched off, and the new one counts its files anew.
+#[test]
+fn off_and_on_again_in_a_mixed_song_leaves_that_song_alone() {
+    let room = room("again");
+    let songs = songs(&room);
+    let without = plain(&room, &songs);
+    let _ = std::fs::remove_file(room.dir.join("chilpa-capture.raw"));
+    in_real_time();
+    let (mut api, mut dj) = (chiltuipa::services::new_facade(), Dj::default());
+    api.use_output("file:capture", false);
+    play(&mut api, &songs);
+    dj.switch_on(&mut api).unwrap();
+    until(&mut api, "the mixed song plays", |api| { dj.tick(api); api.now_playing().path.ends_with("song.wav") && api.now_playing().seconds > 0.5 });
+    let playing = api.now_playing().path.clone();
+    dj.switch_off(&mut api);
+    dj.switch_on(&mut api).unwrap();
+    until(&mut api, "the next song is ready", |api| { dj.tick(api); queue(api).last().is_some_and(|last| last.ends_with("song.wav") && *last != playing) });
+    assert_eq!(api.now_playing().path, playing, "it was ready while the first mixed song played");
+    until(&mut api, "the end", |api| { dj.tick(api); !api.now_playing().playing });
+    dj.leave(&mut api);
+    assert_eq!(queue(&mut api), songs);
+    api.stop();
+    drop(api);
+    // The mixed song to its end, and the one behind it as loud as the set was: softer than the first, so not turned down.
+    same_sound(&heard(&room), &without);
+    no_files_left();
+}
+
 #[test]
 fn a_change_of_the_queue_and_a_step_back_leave_no_song_behind() {
     let room = room("edits");
