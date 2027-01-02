@@ -730,6 +730,7 @@ mod tests {
                 place: (i % 4 + 1) as u8,
                 certainty: 0.8,
                 place_certainty: 0.7,
+                stretch_certainty: 0.0,
             })
             .collect();
         let bt = BeatTrack::from_beats(&beats, 0.0, 200.0);
@@ -749,6 +750,7 @@ mod tests {
                 place: (i % 4 + 1) as u8,
                 certainty: 0.8,
                 place_certainty: 0.7,
+                stretch_certainty: 0.0,
             })
             .collect();
         let bt = BeatTrack::from_beats(&beats, 0.0, 4.0);
