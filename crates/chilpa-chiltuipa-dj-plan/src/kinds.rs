@@ -304,7 +304,7 @@ impl Pair<'_> {
     fn bare_beginning(&self) -> f64 {
         let new = self.new;
         let down = |at: f64| new.beats.iter().filter(|b| b.1 == 1).map(|b| b.0).find(|b| (b - at).abs() < 0.5);
-        let drums = new.intro_end.map(|end| down(end).unwrap_or(end)).or(new.first_downbeat());
+        let drums = new.intro_end.map(|end| down(end).unwrap_or(end)).or(new.first_full_beat());
         let voice = new.first_voice().map(|v| v - BEFORE_VOICE);
         let busy = [drums, voice].into_iter().flatten().fold(f64::INFINITY, f64::min);
         if busy.is_finite() { (busy - new.first_sound).max(0.0) } else { 0.0 }

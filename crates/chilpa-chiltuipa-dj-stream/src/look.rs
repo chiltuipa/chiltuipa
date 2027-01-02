@@ -174,6 +174,9 @@ pub fn look_source(source: &mut dyn AudioSource, opts: &LookOptions<'_>) -> Resu
     Ok(notes)
 }
 
+/// The least certainty of a place in the bar that goes into the notes. Whoever reads them takes the place for true.
+const PLACE_SURE: f64 = 0.4;
+
 /// The stretches whose beats are all kept by [`append_beats_found`]. The ones that claim nothing are left out.
 fn append_stretches(found: &chilpa_chiltuipa_beats::Found, min_time: f64, max_time: f64, stretches: &mut Vec<Stretch>) {
     stretches.extend(found.beats.windows(STRETCH).filter_map(|beats| {
@@ -200,7 +203,9 @@ fn append_beats_found(
         if prev_beat.is_some_and(|p| b.time <= p) {
             continue;
         }
-        beats.push(Beat { time: b.time, place: b.place, certainty: b.certainty.clamp(0.0, 1.0) });
+        // The notes have one certainty for a beat, so a place that is hardly more than a guess is left out of them.
+        let place = if b.place_certainty >= PLACE_SURE { b.place } else { 0 };
+        beats.push(Beat { time: b.time, place, certainty: b.certainty.clamp(0.0, 1.0) });
         prev_beat = Some(b.time);
     }
     let mut prev_phrase = phrases.last().map(|p| p.time);
@@ -227,5 +232,20 @@ fn append_beats_found(
         }
         chroma.push(Chroma { from, to, strength, certainty: 0.7 });
         prev_end = to;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_place_in_the_bar_that_is_a_guess_does_not_go_into_the_notes() {
+        let beat = |time: f64, place: u8, place_certainty: f64| chilpa_chiltuipa_beats::Beat { time, place, certainty: 0.8, place_certainty, stretch_certainty: 0.0 };
+        let found = chilpa_chiltuipa_beats::Found { beats: vec![beat(1.0, 1, 0.39), beat(1.5, 2, 0.4), beat(2.0, 0, 0.0)], ..Default::default() };
+        let mut beats = Vec::new();
+        append_beats_found(&found, 0.0, 10.0, 10.0, &mut beats, &mut Vec::new(), &mut Vec::new());
+        // The beat itself stays, as sure as it is.
+        assert_eq!(beats.iter().map(|b| (b.time, b.place, b.certainty)).collect::<Vec<_>>(), [(1.0, 0, 0.8), (1.5, 2, 0.8), (2.0, 0, 0.8)]);
     }
 }
