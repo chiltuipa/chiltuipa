@@ -59,9 +59,9 @@ fn best(opinions: &[(f64, bool)]) -> Option<Parted> {
 /// A table with the figures of every clip, and a line for each check with the limit of today and the one that the
 /// answers speak for.
 pub fn report(judged: &[Judged], listeners: &[Listener]) -> String {
-    // The check with a recogniser is there only when one was asked.
+    // The checks with a recogniser are there only when one was asked.
     let asked = |check: &Check| judged.iter().any(|j| j.ours.line(*check).is_some());
-    let checks: Vec<Check> = Check::ALL.into_iter().chain([Check::Understood]).filter(asked).collect();
+    let checks: Vec<Check> = Check::ALL.into_iter().chain([Check::Understood, Check::Sentence]).filter(asked).collect();
     let mut out = String::from("clip\tmade by");
     for check in &checks { let _ = write!(out, "\t{} ({})", check.name(), check.unit()); }
     out.push('\n');

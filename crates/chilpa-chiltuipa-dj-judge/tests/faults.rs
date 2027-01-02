@@ -411,7 +411,7 @@ fn a_voice_that_the_other_song_covers_is_found() {
     let change = take(mix.render());
     let words: Vec<(f64, String)> = mix.old.words().into_iter().enumerate().map(|(n, w)| ((w.0 + w.1) / 2.0, format!("word{n}"))).collect();
     let said = |time: &dyn Fn(f64) -> f64, heard: &dyn Fn(f64) -> bool| -> Vec<Word> {
-        let placed = words.iter().map(|(at, text)| Word { at: time(*at), text: text.clone() });
+        let placed = words.iter().map(|(at, text)| Word { at: time(*at), text: text.clone(), ends: false });
         placed.filter(|w| w.at >= 0.0 && heard(w.at)).collect()
     };
     let ask = |heard: &dyn Fn(f64) -> bool| {
@@ -443,11 +443,62 @@ fn a_voice_far_under_the_other_song_is_not_forgotten() {
     (mix.old.level, mix.new.level) = (0.3, 0.75);
     mix.old_gain = Box::new(|t, _| (1.0 - 0.5 * ramp(t, BLEND.0, BLEND.0 + 1.0)) * (1.0 - ramp(t, BLEND.1, BLEND.1 + 1.0)));
     mix.new_gain = Box::new(|t, _| ramp(t, BLEND.0, BLEND.0 + 1.0));
-    let record = mix.old.words().into_iter().map(|w| Word { at: (w.0 + w.1) / 2.0 - (OLD_FROM - 6.0), text: "word".into() }).filter(|w| w.at >= 0.0).collect();
+    let record = mix.old.words().into_iter().map(|w| Word { at: (w.0 + w.1) / 2.0 - (OLD_FROM - 6.0), text: "word".into(), ends: false }).filter(|w| w.at >= 0.0).collect();
     // The recogniser hears nothing in the change.
     let mut knows = Knows { answers: vec![Vec::new(), record], asked: Vec::new() };
     let verdict = judge_with(&take(mix.render()), &self::record(&mix.old), &self::record(&mix.new), &mut knows).unwrap();
     assert_eq!(figure(&verdict, Check::Understood), 1.0, "{verdict}");
+}
+
+/// A recogniser that knows the words of the change and of both records, and tells them by their length.
+struct KnowsAll(Vec<(f64, Vec<Word>)>);
+
+impl Recogniser for KnowsAll {
+    fn write_down(&mut self, sound: &Take) -> chilpa_chiltuipa_dj_judge::Result<Vec<Word>> {
+        Ok(self.0.iter().find(|a| (a.0 - sound.seconds()).abs() < 0.05).expect("the change or a record").1.clone())
+    }
+}
+
+#[test]
+#[cfg_attr(coverage, ignore = "many times slower under coverage")]
+fn a_sentence_that_is_cut_at_a_breath_is_found() {
+    // One song goes and the other comes in a moment, always where the singer breathes: no word is cut. Two lines are
+    // one sentence, so every second breath is in the middle of one.
+    let cut_in = |singer: usize, inside: bool| {
+        let mut mix = good();
+        let voice = Some((Voice::Rap, if singer == 0 { OLD_FROM } else { 0.0 }, 40.0, 0.12));
+        if singer == 0 { mix.old.voice = voice } else { mix.new.voice = voice }
+        let (song, map) = if singer == 0 { (&mix.old, &mix.old_map) } else { (&mix.new, &mix.new_map) };
+        let words = song.words();
+        // The seconds from which to which there is breath behind a line.
+        let breaths: Vec<(f64, f64)> = words.windows(2).filter(|w| w[1].0 - w[0].1 > 0.5).map(|w| (w[0].1, w[1].0)).collect();
+        let mut said = Vec::new();
+        for (n, w) in words.iter().enumerate() {
+            let ends = breaths.iter().position(|b| b.0 == w.1).is_some_and(|n| n % 2 == 1);
+            said.push(Word { at: (w.0 + w.1) / 2.0, text: format!("word{n}"), ends });
+        }
+        let (n, breath) = breaths.iter().enumerate().find(|(n, b)| (n % 2 == 0) == inside && map.time(b.0) > MIDDLE - 1.0).unwrap();
+        let at = map.time((breath.0 + breath.1) / 2.0);
+        println!("singer {singer}, breath {n} at {at:.2} s");
+        let in_change = said.iter().map(|w| Word { at: map.time(w.at), ..w.clone() }).filter(|w| w.at > 0.0 && (w.at < at) == (singer == 0)).collect();
+        // The judge keeps 6 s of a record before and after the change, and no more.
+        let begin = (map.place(0.0) - 6.0).max(0.0);
+        let length = (map.place(SECONDS) + 6.0).min(song.seconds) - begin;
+        let on_record = said.iter().map(|w| Word { at: w.at - begin, ..w.clone() }).filter(|w| w.at > 0.0).collect();
+        (mix.old_gain, mix.new_gain) = cut(at);
+        let mut knows = KnowsAll(vec![(SECONDS, in_change), (length, on_record)]);
+        let verdict = judge_with(&take(mix.render()), &record(&mix.old), &record(&mix.new), &mut knows).unwrap();
+        (verdict, at)
+    };
+    for singer in [0, 1] {
+        let (bad, at) = cut_in(singer, true);
+        fails_only(&bad, Check::Sentence);
+        assert!(figure(&bad, Check::Sentence) >= 2.0, "{bad}");
+        assert!((bad.line(Check::Sentence).unwrap().at.unwrap() - at).abs() < 0.8, "{bad}");
+        let (inside, _) = cut_in(singer, false);
+        passes(&inside);
+        assert_eq!(figure(&inside, Check::Sentence), 0.0, "{inside}");
+    }
 }
 
 #[test]
