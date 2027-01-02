@@ -5,6 +5,7 @@ use crate::format::{EndingKind, SongNotes, LEVEL_SECONDS};
 pub(crate) const SURE: f64 = 0.6;
 /// Beats are laid over those of another song only where a whole stretch is this sure. In mixed music marked by people
 /// nine of ten such stretches had no wrong beat (the README of `chilpa-chiltuipa-beats`).
+/// That was measured over four bars; eight bars rest on several such claims together.
 pub(crate) const SURE_STRETCH: f64 = 0.9;
 /// For the marks, the ending and the notes, where a mistake is not heard at once.
 const LIKELY: f64 = 0.5;
