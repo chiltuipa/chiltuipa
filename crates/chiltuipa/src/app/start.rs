@@ -140,6 +140,13 @@ impl App {
         Went::all(self.start_other(|app| app.play_saved(id, &paths)))
     }
 
+    /// Hands a plugin a change of one of its playlists (`playlist.{action}`). It starts and queues nothing; it is here because
+    /// the same call of the facade can, and so nothing but a change of a playlist gets out through it.
+    pub(super) fn hand_playlist_change(&mut self, plugin: &str, action: &str, mut ask: serde_json::Value) {
+        ask["action"] = format!("playlist.{action}").into();
+        self.api.sources_command("native", plugin, &ask.to_string());
+    }
+
     /// Adds songs to the queue; they start if nothing plays.
     pub fn add_songs(&mut self, rows: &[TrackRow], place: Place) -> Went {
         let (paths, went) = if self.bans_any() {

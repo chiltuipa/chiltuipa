@@ -31,6 +31,9 @@ msgstr "몰입 보기의 움직이는 커버"
 msgid "As MusicBrainz gives them"
 msgstr "MusicBrainz 표기 그대로"
 
+msgid "Asked {} to delete {}; it leaves the list once it is gone there"
+msgstr "{}에 {} 삭제를 요청했습니다. 그곳에서 삭제되면 목록에서 사라집니다"
+
 msgid "Automatic"
 msgstr "자동"
 
@@ -42,6 +45,9 @@ msgstr "컬렉션"
 
 msgid "Collections in the sidebar"
 msgstr "사이드바의 컬렉션"
+
+msgid "Delete {} on {}? y deletes it there, n keeps it"
+msgstr "{} 삭제({})? y 그곳에서 삭제, n 유지"
 
 msgid "Go to Current Album"
 msgstr "현재 앨범으로 이동"
@@ -4608,9 +4614,6 @@ msgstr "커버 없음"
 msgid "no date"
 msgstr "날짜 없음"
 
-msgid "not changed from here yet"
-msgstr "여기서 변경할 수 없음"
-
 msgid "not here: {}"
 msgstr "여기 없음: {}"
 
@@ -5035,6 +5038,9 @@ msgstr[0] "{2}에 맞는 {1}곡"
 msgid "{} star"
 msgid_plural "{} stars"
 msgstr[0] "별 {}개"
+
+msgid "{} takes at most {} songs at once"
+msgstr "{}에서는 한 번에 최대 {}곡까지 변경할 수 있습니다"
 
 msgid "{} takes no arguments."
 msgstr "{}에는 인자가 필요하지 않습니다."

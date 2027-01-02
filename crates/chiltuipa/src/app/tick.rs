@@ -237,6 +237,8 @@ impl App {
         changed |= self.server_sync_tick();
         changed |= self.server_watch_tick();
         let library_changed = self.api.library_changed() || self.remote_library_changed();
+        // Before the page is read again: the page of a playlist that is deleted now is left.
+        changed |= self.deletions_tick(library_changed);
         if library_changed {
             self.marks = None;
             self.play_library_changed();
@@ -326,6 +328,7 @@ impl App {
         changed |= self.settings_tick();
         changed |= held;
         changed |= self.source_albums_tick();
+        changed |= self.plugin_page_tick();
         changed |= self.pictures_tick();
         changed || before != (self.now.clone(), self.verdict.clone(), self.volume.clone(), self.lyric_at, self.scan.clone(), self.device.clone(), self.notice.clone(), self.outputs_trouble.clone(), self.outputs.as_ref().map(|p| p.notice.clone()))
     }

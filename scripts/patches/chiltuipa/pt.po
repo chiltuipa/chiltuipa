@@ -350,6 +350,9 @@ msgstr[1] "Os artistas dividem um álbum ({})"
 msgid "Asked to sync \"{}\"."
 msgstr "Sincronização de \"{}\" solicitada."
 
+msgid "Asked {} to delete {}; it leaves the list once it is gone there"
+msgstr "Foi pedido a {} que elimine {}; sai da lista quando já não estiver lá"
+
 msgid "Asking who sounds alike…"
 msgstr "Perguntando quem soa parecido…"
 
@@ -562,6 +565,9 @@ msgid "Delete the smart playlist {}? y deletes, n keeps it"
 msgid_plural "Delete the smart playlist {}? y deletes, n keeps it"
 msgstr[0] "Excluir a playlist inteligente {}? y exclui, n mantém"
 msgstr[1] "Excluir a playlist inteligente {}? y exclui, n mantém"
+
+msgid "Delete {} on {}? y deletes it there, n keeps it"
+msgstr "Eliminar {} em {}? y elimina lá, n mantém"
 
 msgid "Delete {}? y/n"
 msgid_plural "Delete {}? y/n"
@@ -2570,9 +2576,6 @@ msgstr "adicionadas recentemente primeiro"
 msgid "no date"
 msgstr "sem data"
 
-msgid "not changed from here yet"
-msgstr "ainda não se altera daqui"
-
 msgid "offline mode"
 msgstr "modo off-line"
 
@@ -2895,6 +2898,9 @@ msgid "{} song was taken out"
 msgid_plural "{} songs were taken out"
 msgstr[0] "{} música foi retirada"
 msgstr[1] "{} músicas foram retiradas"
+
+msgid "{} takes at most {} songs at once"
+msgstr "{} aceita no máximo {} músicas de cada vez"
 
 msgid "{} takes no arguments."
 msgstr "{} não aceita argumentos."

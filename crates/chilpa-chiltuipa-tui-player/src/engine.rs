@@ -61,6 +61,8 @@ pub enum PlayerCmd {
     ServerSetup(chilpa_chiltuipa_remote::ServerSetupCmd),
     /// Add library tracks to a music-server playlist.
     AddToPlaylist { playlist: i64, tracks: Vec<i64> },
+    /// A playlist of a music server, deleted there.
+    DeletePlaylist(i64),
 }
 
 /// Where an enqueued track goes. `After` is an index in the queue as it is when the engine is called.

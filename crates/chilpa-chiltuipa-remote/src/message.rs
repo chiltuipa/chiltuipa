@@ -471,6 +471,9 @@ pub enum Cmd {
     ServerSetup { action: ServerSetupCmd },
     /// Add library tracks to a music-server playlist via the player so its server writer sends them.
     AddToPlaylist { playlist: i64, tracks: Vec<i64> },
+    /// Delete a playlist of a music server on that server, via the player's server writer. The library's own are
+    /// deleted by the window itself and refused here.
+    DeletePlaylist { playlist: i64 },
     /// Ask the player's artist network for artists similar to `artist`. Answered with `Message::Page`
     /// (`total == 1` while loading, `0` when done) followed by `Done::Ok`.
     SimilarArtists { artist: String },

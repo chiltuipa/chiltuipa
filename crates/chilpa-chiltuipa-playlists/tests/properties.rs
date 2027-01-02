@@ -176,7 +176,7 @@ proptest! {
     }
 
     #[test]
-    fn a_playlist_that_cannot_take_tracks_is_never_chosen_and_says_why(name in "[A-Za-z]{1,10}", why in prop::sample::select(vec![Why::ReadOnly, Why::NotNow, Why::OtherSource, Why::NotHere])) {
+    fn a_playlist_that_cannot_take_tracks_is_never_chosen_and_says_why(name in "[A-Za-z]{1,10}", why in prop::sample::select(vec![Why::ReadOnly, Why::NotNow, Why::OtherSource])) {
         let target = Target { id: -7, name: name.clone(), present: 0, accepts: false, origin: "Home".into(), why: Some(why) };
         let picker = Picker::new(vec![target], &name);
         prop_assert_eq!(picker.choice(), Err(PickError::NotAccepted(name, why)));

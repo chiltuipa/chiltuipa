@@ -25,8 +25,9 @@
 //! - Server playlists send each edit through Chilpa's server writer as one
 //!   change and never push onto the local undo stack, because writes are
 //!   asynchronous and the server may change the playlist meanwhile.
-//! - Plugin playlists (`id < 0`) refuse rename, remove and paste (no facade
-//!   wrapper yet), and never drop tracks silently.
+//! - Plugin playlists (`id < 0`) get each edit as one action of their plugin
+//!   (`server_playlists.rs`), take pasted songs at their end, have no undo, and
+//!   never drop tracks silently.
 
 use super::playlists::{counted, strs};
 use super::{App, Item, Rows};
@@ -104,7 +105,7 @@ impl App {
         let rows = playlist.writable && self.song_order(id).0 == SongOrder::Own;
         Offers {
             rows,
-            remove: rows && id >= 0,
+            remove: rows,
             undo: playlist.mixed && self.playlist_edits.can_undo_for(id),
             redo: playlist.mixed && self.playlist_edits.can_redo_for(id),
         }
@@ -146,10 +147,6 @@ impl App {
             self.notice = self.api.t("Open a playlist, or put the cursor on one, to rename it");
             return;
         };
-        if id < 0 {
-            self.notice = self.api.t("That playlist is not changed from here yet");
-            return;
-        }
         if let Some(playlist) = self.api.playlist(id) {
             if !playlist.writable {
                 self.notice = self.api.t("That playlist is read only");
@@ -168,9 +165,6 @@ impl App {
         let Some((id, old_name)) = self.selected_playlist() else {
             return Err(self.api.t("Open a playlist, or put the cursor on one, to rename it"));
         };
-        if id < 0 {
-            return Err(self.api.t("That playlist is not changed from here yet"));
-        }
         let Some(playlist) = self.api.playlist(id) else {
             return Err(self.api.t("That playlist is gone"));
         };
@@ -180,8 +174,18 @@ impl App {
         if old_name == new_name {
             return Ok(());
         }
+        if id < 0 {
+            return self.rename_at_plugin(&playlist, new_name);
+        }
         let is_local = playlist.mixed;
+        if !is_local && super::change_pending(&mut self.api, id) {
+            return Err(self.api.t("That playlist's server cannot take changes now"));
+        }
         self.api.rename_playlist(id, new_name);
+        if !is_local && !super::change_pending(&mut self.api, id) && self.api.playlist(id).is_none_or(|p| p.name != new_name) {
+            // Beside a player this window has no connection to the server, and the player is not asked for this.
+            return Err(if self.is_remote() { self.api.t("The player cannot do that yet") } else { self.refused_or(self.api.t("The playlist could not be renamed")) });
+        }
         if is_local {
             let after_name = self.api.playlist(id).map(|p| Self::shown_name(&p)).unwrap_or_default();
             if after_name != new_name {
@@ -364,13 +368,15 @@ impl App {
         let Some(chosen) = self.chosen_songs() else { return };
         let (id, count) = (chosen.playlist_id, chosen.rows.len());
         let first = chosen.rows.first().copied().unwrap_or(0);
-        if id < 0 {
-            self.notice = self.api.t("That playlist is not changed from here yet");
-            return;
-        }
         let gone: Vec<(usize, Song)> = chosen.rows.iter().map(|&at| (at, chosen.songs[at].clone())).collect();
         if !chosen.is_local {
-            let sent = if count == 1 {
+            let sent = if id < 0 {
+                let places: Vec<usize> = chosen.rows.iter().copied().collect();
+                if !self.remove_at_plugin(id, &places) {
+                    return;
+                }
+                true
+            } else if count == 1 {
                 self.api.remove_from_playlist(id, first)
             } else if let Some(ids) = whole_ids(&chosen.songs, &gone) {
                 self.api.remove_tracks_from_playlist(id, &ids) == count
@@ -648,7 +654,7 @@ fn changes_to_remove(songs: &[Song], gone: &[(usize, Song)]) -> usize {
 /// (`playlist_remove_row`).
 pub(super) fn can_remove(id: i64, is_local: bool, songs: &[Song], gone: &[(usize, Song)]) -> bool {
     if id < 0 {
-        return false;
+        return gone.len() <= super::server_playlists::MAX_AT_PLUGIN;
     }
     if is_local { !writes_too_much(changes_to_remove(songs, gone), songs.len()) } else { gone.len() == 1 || whole_ids(songs, gone).is_some() }
 }
@@ -678,6 +684,6 @@ mod tests {
         assert!(!can_remove(7, false, &songs, &picked(&[2, 3])), "a server would take the first copies too");
         assert!(can_remove(7, false, &songs, &picked(&[2])), "one song goes by place there too");
         assert!(can_remove(7, false, &songs, &picked(&[0, 2, 4])), "every copy goes");
-        assert!(!can_remove(-7, false, &songs, &picked(&[2])), "a plugin's playlist takes no change");
+        assert!(can_remove(-7, false, &songs, &picked(&[2, 3])), "a plugin goes by its own name of each place");
     }
 }

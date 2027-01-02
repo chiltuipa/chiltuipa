@@ -361,6 +361,9 @@ msgstr[2] "Исполнители на одном альбоме ({})"
 msgid "Asked to sync \"{}\"."
 msgstr "Запрошена синхронизация «{}»."
 
+msgid "Asked {} to delete {}; it leaves the list once it is gone there"
+msgstr "Серверу {} отправлена просьба удалить {}; плейлист исчезнет из списка, когда его там не станет"
+
 msgid "Asking who sounds alike…"
 msgstr "Спрашиваю, кто звучит похоже…"
 
@@ -579,6 +582,9 @@ msgid_plural "Delete the smart playlist {}? y deletes, n keeps it"
 msgstr[0] "Удалить умный плейлист {}? y — удалить, n — оставить"
 msgstr[1] "Удалить умный плейлист {}? y — удалить, n — оставить"
 msgstr[2] "Удалить умный плейлист {}? y — удалить, n — оставить"
+
+msgid "Delete {} on {}? y deletes it there, n keeps it"
+msgstr "Удалить {} на {}? y удаляет там, n оставляет"
 
 msgid "Delete {}? y/n"
 msgid_plural "Delete {}? y/n"
@@ -2656,9 +2662,6 @@ msgstr "сначала недавно добавленные"
 msgid "no date"
 msgstr "без даты"
 
-msgid "not changed from here yet"
-msgstr "пока не изменить отсюда"
-
 msgid "offline mode"
 msgstr "автономный режим"
 
@@ -3012,6 +3015,9 @@ msgid_plural "{} songs were taken out"
 msgstr[0] "Убрана {} песня"
 msgstr[1] "Убраны {} песни"
 msgstr[2] "Убрано {} песен"
+
+msgid "{} takes at most {} songs at once"
+msgstr "{} принимает не больше {} песен за раз"
 
 msgid "{} takes no arguments."
 msgstr "{} не принимает аргументов."

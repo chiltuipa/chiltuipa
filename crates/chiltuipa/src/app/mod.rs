@@ -81,6 +81,7 @@ pub use focus::Focus;
 pub(crate) use mix_alike::names_in as similar_names_in;
 pub use pagemouse::{FullPage, ALL_PAGES, EXTRA_EVERYWHERE};
 pub use outputs::explain_cast_load_error;
+pub(crate) use server_playlists::change_pending;
 pub use servers::asked_to_sync;
 pub use tick::processing_words_of;
 pub use playback::Playback;
@@ -306,6 +307,9 @@ pub struct App {
     /// The words that narrow the list of playlists, whether they are being typed, and how many of how many show.
     playlist_find: String,
     playlists_checked: Option<std::time::Instant>,
+    /// The playlists of servers and plugins whose deletion was sent and not seen done yet.
+    deletions: server_playlists::Deletions,
+    plugin_page: server_playlists::PluginPage,
     finding: bool,
     playlist_counts: (usize, usize),
     /// The search page that asked the sources last: they answer that one.
@@ -569,6 +573,8 @@ impl App {
             searched: Default::default(),
             playlist_find: String::new(),
             playlists_checked: None,
+            deletions: Default::default(),
+            plugin_page: Default::default(),
             finding: false,
             playlist_counts: (0, 0),
             asked_last: 0,

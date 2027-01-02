@@ -339,6 +339,9 @@ msgstr[0] "アーティストが同じアルバムに参加 ({})"
 msgid "Asked to sync \"{}\"."
 msgstr "「{}」の同期を依頼しました。"
 
+msgid "Asked {} to delete {}; it leaves the list once it is gone there"
+msgstr "{} に {} の削除を依頼しました。向こうで消えるとリストからも消えます"
+
 msgid "Asking who sounds alike…"
 msgstr "似たアーティストを問い合わせています…"
 
@@ -545,6 +548,9 @@ msgstr "確認のうえプレイリストを削除"
 msgid "Delete the smart playlist {}? y deletes, n keeps it"
 msgid_plural "Delete the smart playlist {}? y deletes, n keeps it"
 msgstr[0] "スマートプレイリスト {} を削除しますか？ y 削除、n 残す"
+
+msgid "Delete {} on {}? y deletes it there, n keeps it"
+msgstr "{} を {} で削除しますか? y で向こうから削除、n で残す"
 
 msgid "Delete {}? y/n"
 msgid_plural "Delete {}? y/n"
@@ -2484,9 +2490,6 @@ msgstr "追加が新しい順"
 msgid "no date"
 msgstr "日付なし"
 
-msgid "not changed from here yet"
-msgstr "ここではまだ変更不可"
-
 msgid "offline mode"
 msgstr "オフラインモード"
 
@@ -2778,6 +2781,9 @@ msgstr[0] "{} 曲が見つかりませんでした"
 msgid "{} song was taken out"
 msgid_plural "{} songs were taken out"
 msgstr[0] "{} 曲を外しました"
+
+msgid "{} takes at most {} songs at once"
+msgstr "{} で一度に変更できるのは {} 曲までです"
 
 msgid "{} takes no arguments."
 msgstr "{} は引数を取りません。"

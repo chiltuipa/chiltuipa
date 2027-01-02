@@ -347,6 +347,9 @@ msgstr[0] "演出者同在一張專輯（{}）"
 msgid "Asked to sync \"{}\"."
 msgstr "已要求同步「{}」。"
 
+msgid "Asked {} to delete {}; it leaves the list once it is gone there"
+msgstr "已要求 {} 刪除 {}；在那裡刪除後就會從清單中消失"
+
 msgid "Asking who sounds alike…"
 msgstr "正在查詢相近的音樂人…"
 
@@ -553,6 +556,9 @@ msgstr "確認後刪除播放清單"
 msgid "Delete the smart playlist {}? y deletes, n keeps it"
 msgid_plural "Delete the smart playlist {}? y deletes, n keeps it"
 msgstr[0] "刪除智慧播放清單 {}？y 刪除，n 保留"
+
+msgid "Delete {} on {}? y deletes it there, n keeps it"
+msgstr "要刪除 {}（位於 {}）嗎？y 在那裡刪除，n 保留"
 
 msgid "Delete {}? y/n"
 msgid_plural "Delete {}? y/n"
@@ -2492,9 +2498,6 @@ msgstr "最新加入優先"
 msgid "no date"
 msgstr "無日期"
 
-msgid "not changed from here yet"
-msgstr "尚無法在此變更"
-
 msgid "offline mode"
 msgstr "離線模式"
 
@@ -2786,6 +2789,9 @@ msgstr[0] "找不到 {} 首歌曲"
 msgid "{} song was taken out"
 msgid_plural "{} songs were taken out"
 msgstr[0] "已移除 {} 首歌曲"
+
+msgid "{} takes at most {} songs at once"
+msgstr "{} 一次最多接受 {} 首歌曲"
 
 msgid "{} takes no arguments."
 msgstr "{} 不接受任何參數。"

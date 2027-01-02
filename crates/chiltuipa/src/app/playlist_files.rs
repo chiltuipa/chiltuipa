@@ -423,14 +423,18 @@ impl App {
         if writes_too_much(alone, from.len().max(to.len())) {
             return Err(self.api.t("That playlist is too long to be brought up to date; import it as a new one"));
         }
+        let wanted = to.len();
         let Some(done) = self.make_change(id, &Change::Replace { from, to }) else { return Err(self.api.t("The playlist could not be changed")) };
-        let gone = if let Change::Replace { from, to } = &done { taken_out(from, to) } else { 0 };
+        let (gone, missing) = if let Change::Replace { from, to } = &done { (taken_out(from, to), wanted.saturating_sub(to.len())) } else { (0, 0) };
         self.remember_change(id, done);
         self.marked = Marks::default();
         let (found, total) = (import.songs.len(), import.total());
         let mut said = crate::lang::tf("Brought {} up to date: {} of {} song found", "Brought {} up to date: {} of {} songs found", total as i64, &[&import.name, &found.to_string(), &total.to_string()]);
         if gone > 0 {
             said = format!("{said}; {}", crate::lang::tf("{} song was taken out", "{} songs were taken out", gone as i64, &[&gone.to_string()]));
+        }
+        if missing > 0 {
+            said = format!("{said}; {}", crate::lang::tf("{} song could not be put in", "{} songs could not be put in", missing as i64, &[&missing.to_string()]));
         }
         Ok((Some(id), said + &left_out(repeats)))
     }

@@ -115,6 +115,9 @@ struct ServerState {
     al2_gets: AtomicUsize,
     playlists_gets: AtomicUsize,
     playlist_updates: AtomicUsize,
+    playlist_deletes: AtomicUsize,
+    /// The answer to `updatePlaylist` is kept back.
+    hold_updates: AtomicBool,
     playlist_add_queries: Mutex<Vec<String>>,
     set_ratings: AtomicUsize,
     artist_info_gets: AtomicUsize,
@@ -161,6 +164,8 @@ fn start_server() -> (String, Arc<ServerState>) {
         al2_gets: AtomicUsize::new(0),
         playlists_gets: AtomicUsize::new(0),
         playlist_updates: AtomicUsize::new(0),
+        playlist_deletes: AtomicUsize::new(0),
+        hold_updates: AtomicBool::new(false),
         playlist_add_queries: Mutex::new(Vec::new()),
         set_ratings: AtomicUsize::new(0),
         artist_info_gets: AtomicUsize::new(0),
@@ -261,9 +266,17 @@ fn start_server() -> (String, Arc<ServerState>) {
                                     json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","artistInfo2":{"similarArtist":[]}}}"#)
                                 }
                             }
+                            "deletePlaylist" => {
+                                assert!(path.contains("id=pl1"), "{path}");
+                                st.playlist_deletes.fetch_add(1, Ordering::SeqCst);
+                                json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#)
+                            }
                             "updatePlaylist" => {
                                 st.playlist_add_queries.lock().unwrap().push(path.to_string());
                                 st.playlist_updates.fetch_add(1, Ordering::SeqCst);
+                                while st.hold_updates.load(Ordering::SeqCst) && !st.stop.load(Ordering::Relaxed) {
+                                    std::thread::sleep(Duration::from_millis(10));
+                                }
                                 json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#)
                             }
                             "getLicense" => json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","license":{"valid":true}}}"#),
@@ -928,12 +941,36 @@ fn window_on_a_running_player_adds_song_to_server_playlist() {
     win.wait_for("First Song");
     win.send(b"P");
     win.wait_for("Server Mix");
+    state.hold_updates.store(true, Ordering::SeqCst);
     win.send(b"Server Mix\r");
     win.wait_for("Sent 1 track to Server Mix");
 
     until("server receives updatePlaylist request", Duration::from_secs(20), || state.playlist_updates.load(Ordering::SeqCst) >= 1);
     let queries = state.playlist_add_queries.lock().unwrap().clone();
     assert!(queries.iter().any(|q| q.contains("playlistId=pl1") && q.contains("songIdToAdd=tr1")), "unexpected playlist queries: {queries:?}");
+
+    // The same playlist is deleted through the player too, and the window says so once it is gone.
+    win.send(b":playlists Server Mix\r");
+    win.wait_for("1 of ");
+    // While the added song is still on its way the player refuses a second change, and the window says so.
+    win.send(b"D");
+    win.wait_for("y deletes it there");
+    std::thread::sleep(Duration::from_millis(300));
+    win.send(b"y");
+    win.wait_for("The player could not do that");
+    assert_eq!(state.playlist_deletes.load(Ordering::SeqCst), 0);
+    state.hold_updates.store(false, Ordering::SeqCst);
+    until("server receives deletePlaylist request", Duration::from_secs(20), || {
+        win.clear_seen();
+        win.send(b"D");
+        win.wait_for("y deletes it there");
+        std::thread::sleep(Duration::from_millis(300));
+        win.send(b"y");
+        std::thread::sleep(Duration::from_millis(700));
+        state.playlist_deletes.load(Ordering::SeqCst) >= 1
+    });
+    win.wait_for("Deleted the playlist Server Mix");
+    assert_eq!(state.playlist_deletes.load(Ordering::SeqCst), 1);
     state.stop.store(true, Ordering::SeqCst);
 }
 

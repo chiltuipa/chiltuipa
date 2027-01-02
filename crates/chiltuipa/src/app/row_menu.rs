@@ -66,7 +66,7 @@ impl App {
                 entries.push(("open".into(), self.api.t("Open")));
                 entries.push(("play".into(), self.api.t("Play now")));
                 entries.push(("queue".into(), self.api.t("Add to queue")));
-                if self.queue.is_none() && *id >= 0 && self.api.playlist(*id).is_some_and(|p| p.writable) {
+                if self.queue.is_none() && self.api.playlist(*id).is_some_and(|p| p.writable) {
                     entries.push(("rename".into(), self.api.t("Rename")));
                 }
                 if self.queue.is_none() && self.not_deleted_here(*id, name).is_none() {
