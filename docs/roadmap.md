@@ -103,7 +103,7 @@ A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itse
 - [ ] Speakers: albums and playlists without a gap between songs, on Google Cast, Sonos and DLNA ([#435](https://github.com/chiltuipa/chiltuipa/issues/435)) · medium
 - [ ] Reuse upstream Chilpa crates and drop duplicate code ([#437](https://github.com/chiltuipa/chiltuipa/issues/437)) · medium
 - [ ] Song Swarm as a DJ: crossfade, bass swap and beat matching, here and on speakers ([#445](https://github.com/chiltuipa/chiltuipa/issues/445)) · large
-- [ ] The first part of Song Swarm as a DJ: a mixer that blends two songs into one stream ([#459](https://github.com/chiltuipa/chiltuipa/issues/459)) · large
+- [x] The first part of Song Swarm as a DJ: a mixer that blends two songs into one stream ([#459](https://github.com/chiltuipa/chiltuipa/issues/459)) (since 0.5.2) · large
 - [x] Outputs page: say in plain words whether the sound arrives unchanged ([#463](https://github.com/chiltuipa/chiltuipa/issues/463)) (since 0.5.2) · small
 - [x] Song Swarm and music servers use the database instead of reading the whole library again ([#466](https://github.com/chiltuipa/chiltuipa/issues/466)) (since 0.5.2) · large
 
