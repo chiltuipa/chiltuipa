@@ -265,6 +265,9 @@ msgstr "ライブ放送はシークできません。"
 msgid "Change how often the folder is read again"
 msgstr "フォルダを再読み込みする頻度を変更"
 
+msgid "Changed"
+msgstr "変更あり"
+
 msgid "Check for updates, or copy a link or code"
 msgstr "更新の確認、またはリンクかコードのコピー"
 
@@ -359,6 +362,51 @@ msgstr "カバー表示"
 msgid "Created smart playlist \"{}\" ({} song)."
 msgid_plural "Created smart playlist \"{}\" ({} songs)."
 msgstr[0] "スマートプレイリスト「{}」を作成しました（{} 曲）。"
+
+msgid "DJ mode"
+msgstr "DJモード"
+
+msgid "DJ mode cannot start: {}"
+msgstr "DJモードを開始できません: {}"
+
+msgid "DJ mode cannot write its files: {}"
+msgstr "DJモードのファイルを書き込めません: {}"
+
+msgid "DJ mode does not work on a network speaker yet."
+msgstr "DJモードはネットワークスピーカーではまだ使えません。"
+
+msgid "DJ mode does not work while one song is repeated."
+msgstr "1曲リピート中はDJモードを使えません。"
+
+msgid "DJ mode has no models, so the changes are plain. The guide says how to get them."
+msgstr "DJモードのモデルがないため、つなぎは簡単なものになります。入手方法はガイドにあります。"
+
+msgid "DJ mode is off already."
+msgstr "DJモードはすでにオフです。"
+
+msgid "DJ mode is off."
+msgstr "DJモードはオフです。"
+
+msgid "DJ mode is off. The song that plays goes on."
+msgstr "DJモードをオフにしました。再生中の曲はそのまま続きます。"
+
+msgid "DJ mode is off: {}"
+msgstr "DJモードはオフです: {}"
+
+msgid "DJ mode is on already."
+msgstr "DJモードはすでにオンです。"
+
+msgid "DJ mode is on. The song that plays goes on; the next ones are mixed."
+msgstr "DJモードをオンにしました。再生中の曲はそのまま続き、次の曲からミックスします。"
+
+msgid "DJ mode stopped because of a fault. The music goes on without it."
+msgstr "エラーのためDJモードが停止しました。音楽はそのまま続きます。"
+
+msgid "DJ mode, next: {}"
+msgstr "DJモード、次の曲: {}"
+
+msgid "DJ mode, preparing the next song"
+msgstr "DJモード、次の曲を準備中"
 
 msgid "Delete the open playlist, or the one under the cursor, after one question (D)"
 msgstr "開いているかカーソル位置のプレイリストを、確認のうえ削除 (D)"
@@ -1320,6 +1368,9 @@ msgstr "下部のキー案内行を表示／非表示"
 msgid "Show the words of the song; follow the sung line again, or ask for other lyrics"
 msgstr "歌詞を表示。歌っている行を再び追従、または別の歌詞を検索"
 
+msgid "Shuffle and repeating one song cannot be changed while DJ mode plays. :dj off ends it."
+msgstr "DJモードの再生中は、シャッフルと1曲リピートを変更できません。:dj off で終了します。"
+
 msgid "Shuffle off"
 msgstr "シャッフル オフ"
 
@@ -1836,6 +1887,9 @@ msgstr "次回はアルバムのページで起動します"
 msgid "The program opens on the home page next time"
 msgstr "次回はホームのページで起動します"
 
+msgid "The queue cannot be saved as a playlist while DJ mode plays. :dj off ends it after this song."
+msgstr "DJモードの再生中は、キューをプレイリストとして保存できません。:dj off でこの曲のあとに終了します。"
+
 msgid "The queue could not be changed"
 msgstr "キューを変更できませんでした"
 
@@ -2006,6 +2060,9 @@ msgstr ":block genre NAME か :unblock genre NAME を使います。B はアー�
 
 msgid "Use :discover on, :discover off or :discover again"
 msgstr ":discover on、:discover off、:discover again を使います"
+
+msgid "Use :dj, :dj on or :dj off"
+msgstr ":dj、:dj on、:dj off のいずれかを使ってください"
 
 msgid "Use :enter play or :enter open"
 msgstr ":enter play か :enter open を使います"

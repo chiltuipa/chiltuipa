@@ -361,6 +361,7 @@ pub fn go_on(
     mut api: Chilpa,
     media: Option<Media>,
     radio: crate::station::RadioState,
+    dj: crate::dj::Dj,
     front: super::front::Front,
     stopped: &AtomicBool,
 ) -> ! {
@@ -382,7 +383,7 @@ pub fn go_on(
     config.library = super::library_version();
     watch_login(&mut config);
     let host = Host::start(ready.listener, move || {
-        let engine = ProcessEngine::with(FacadeEngine::new(api).with_radio(radio), media);
+        let engine = ProcessEngine::with(FacadeEngine::new(api).with_radio(radio).with_dj(dj), media);
         trim_heap();
         engine
     }, config);

@@ -277,6 +277,9 @@ msgstr "Impossible de se déplacer dans une radio en direct."
 msgid "Change how often the folder is read again"
 msgstr "Changer la fréquence de relecture du dossier"
 
+msgid "Changed"
+msgstr "Modifié"
+
 msgid "Check for updates, or copy a link or code"
 msgstr "Chercher les mises à jour, ou copier un lien ou un code"
 
@@ -373,6 +376,51 @@ msgid "Created smart playlist \"{}\" ({} song)."
 msgid_plural "Created smart playlist \"{}\" ({} songs)."
 msgstr[0] "Liste intelligente « {} » créée ({} morceau)."
 msgstr[1] "Liste intelligente « {} » créée ({} morceaux)."
+
+msgid "DJ mode"
+msgstr "Mode DJ"
+
+msgid "DJ mode cannot start: {}"
+msgstr "Le mode DJ ne peut pas démarrer : {}"
+
+msgid "DJ mode cannot write its files: {}"
+msgstr "Le mode DJ ne peut pas écrire ses fichiers : {}"
+
+msgid "DJ mode does not work on a network speaker yet."
+msgstr "Le mode DJ ne fonctionne pas encore sur une enceinte réseau."
+
+msgid "DJ mode does not work while one song is repeated."
+msgstr "Le mode DJ ne fonctionne pas pendant qu'un morceau est répété."
+
+msgid "DJ mode has no models, so the changes are plain. The guide says how to get them."
+msgstr "Le mode DJ n'a pas ses modèles, les transitions sont donc simples. Le guide dit comment les obtenir."
+
+msgid "DJ mode is off already."
+msgstr "Le mode DJ est déjà désactivé."
+
+msgid "DJ mode is off."
+msgstr "Le mode DJ est désactivé."
+
+msgid "DJ mode is off. The song that plays goes on."
+msgstr "Mode DJ désactivé. Le morceau en cours continue."
+
+msgid "DJ mode is off: {}"
+msgstr "Le mode DJ est désactivé : {}"
+
+msgid "DJ mode is on already."
+msgstr "Le mode DJ est déjà activé."
+
+msgid "DJ mode is on. The song that plays goes on; the next ones are mixed."
+msgstr "Mode DJ activé. Le morceau en cours continue ; les suivants sont mixés."
+
+msgid "DJ mode stopped because of a fault. The music goes on without it."
+msgstr "Le mode DJ s'est arrêté à cause d'une erreur. La musique continue sans lui."
+
+msgid "DJ mode, next: {}"
+msgstr "Mode DJ, ensuite : {}"
+
+msgid "DJ mode, preparing the next song"
+msgstr "Mode DJ, préparation du morceau suivant"
 
 msgid "Delete the open playlist, or the one under the cursor, after one question (D)"
 msgstr "Supprimer la playlist ouverte, ou celle sous le curseur, après une question (D)"
@@ -1376,6 +1424,9 @@ msgstr "Afficher ou masquer la ligne des touches en bas"
 msgid "Show the words of the song; follow the sung line again, or ask for other lyrics"
 msgstr "Afficher les paroles ; suivre de nouveau la ligne chantée, ou chercher d'autres paroles"
 
+msgid "Shuffle and repeating one song cannot be changed while DJ mode plays. :dj off ends it."
+msgstr "La lecture aléatoire et la répétition d'un morceau ne peuvent pas être changées pendant le mode DJ. :dj off y met fin."
+
 msgid "Shuffle off"
 msgstr "Lecture aléatoire désactivée"
 
@@ -1910,6 +1961,9 @@ msgstr "Le programme s'ouvrira sur la page des albums la prochaine fois"
 msgid "The program opens on the home page next time"
 msgstr "Le programme s'ouvrira sur l'accueil la prochaine fois"
 
+msgid "The queue cannot be saved as a playlist while DJ mode plays. :dj off ends it after this song."
+msgstr "La file ne peut pas être enregistrée comme liste pendant le mode DJ. :dj off y met fin après ce morceau."
+
 msgid "The queue could not be changed"
 msgstr "Impossible de modifier la file d'attente"
 
@@ -2083,6 +2137,9 @@ msgstr "Utilisez :block genre NAME ou :unblock genre NAME ; B bloque un artiste 
 
 msgid "Use :discover on, :discover off or :discover again"
 msgstr "Utilisez :discover on, :discover off ou :discover again"
+
+msgid "Use :dj, :dj on or :dj off"
+msgstr "Utilisez :dj, :dj on ou :dj off"
 
 msgid "Use :enter play or :enter open"
 msgstr "Utilisez :enter play ou :enter open"

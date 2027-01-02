@@ -1,0 +1,294 @@
+//! DJ mode without sound, in `file:capture`: switching it on does not disturb the song that plays, the songs follow
+//! without a gap, and off leaves the sound bit for bit what it was. The music is made here and played in real time,
+//! because the next song is written while the one before it plays. There are no models here: the changes are plain.
+mod common;
+mod flac;
+
+use chilpa_api::Chilpa;
+use chilpa_chiltuipa_dj_stream::set::{Entry, Made, Models, SetMaker, Sound};
+use chilpa_chiltuipa_dj_stream::SampleOut;
+use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd};
+use chiltuipa::dj::Dj;
+use common::Room;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+const RATE: u32 = 44_100;
+
+fn room(name: &str) -> Room { common::room("chiltuipa-dj-mode", name) }
+
+/// A rising tone, so that no piece of it is like another; loud to its last sample.
+fn song(dir: &Path, name: &str, seconds: f64, hz: f64, loud: f64) -> String {
+    let tone = |gain: f64| -> Vec<i32> {
+        (0..(seconds * f64::from(RATE)) as usize)
+            .map(|i| {
+                let t = i as f64 / f64::from(RATE);
+                ((t * (hz + t * 3.0) * std::f64::consts::TAU).sin() * gain * 32_767.0).round() as i32
+            })
+            .collect()
+    };
+    let path = dir.join(name);
+    std::fs::write(&path, flac::encode(&[tone(loud), tone(loud * 0.7)], RATE, 16)).unwrap();
+    path.display().to_string()
+}
+
+/// Three songs, each long enough that the next one is written while it plays. Each is softer than the one before it:
+/// a louder one is turned down, a softer one is left as it is, and then the samples can be compared.
+fn songs(room: &Room) -> [String; 3] {
+    [("a.flac", 220.0, 0.5), ("b.flac", 330.0, 0.4), ("c.flac", 440.0, 0.3)].map(|(name, hz, loud)| song(&room.dir, name, 14.0, hz, loud))
+}
+
+/// The left side of what was heard.
+fn heard(room: &Room) -> Vec<i32> {
+    let bytes = std::fs::read(room.dir.join("chilpa-capture.raw")).unwrap_or_default();
+    bytes.as_chunks::<8>().0.iter().map(|f| i32::from_le_bytes([f[0], f[1], f[2], f[3]]) >> 16).collect()
+}
+
+fn same_sound(got: &[i32], want: &[i32]) {
+    let first = got.iter().zip(want).position(|(a, b)| a != b);
+    assert!(first.is_none() && got.len() == want.len(), "{} frames, wanted {}; the first other one is {first:?}", got.len(), want.len());
+}
+
+fn play(api: &mut Chilpa, paths: &[String]) {
+    assert_eq!(api.play_tracks(paths, "file:capture", false).len(), paths.len());
+}
+
+/// What these files sound like one behind the other, without DJ mode.
+fn plain(room: &Room, paths: &[String]) -> Vec<i32> {
+    let _ = std::fs::remove_file(room.dir.join("chilpa-capture.raw"));
+    let mut api = chiltuipa::services::new_facade();
+    play(&mut api, paths);
+    until(&mut api, "the end", |api| !api.now_playing().playing);
+    api.stop();
+    drop(api);
+    heard(room)
+}
+
+/// Polls until `done`. The facade says "playing" from the start on.
+fn until(api: &mut Chilpa, what: &str, mut done: impl FnMut(&mut Chilpa) -> bool) {
+    let limit = Instant::now() + Duration::from_secs(90);
+    loop {
+        let now = api.poll();
+        assert!(now.error.is_empty(), "{}", now.error);
+        if done(api) { return; }
+        assert!(Instant::now() < limit, "never: {what}; {:?}", api.now_playing());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn in_real_time() { std::env::set_var("CHILPA_CAPTURE_REALTIME", "1"); }
+
+/// The songs of the queue that are not taken out, in their order.
+fn queue(api: &mut Chilpa) -> Vec<String> {
+    let lists: serde_json::Value = serde_json::from_str(&api.listen_json()).unwrap();
+    api.listen_paths(lists["active"].as_str().unwrap().parse().unwrap())
+}
+
+/// The files DJ mode should make: the same songs, given to the same maker.
+fn set(room: &Room, songs: &[String]) -> Vec<Made> {
+    let dir = room.dir.join("wanted");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut set = SetMaker::new(dir, Sound { rate: RATE, sample: SampleOut::I16 }, Models::default(), Arc::default());
+    let entry = |n: usize| Entry { id: n as u64, file: PathBuf::from(&songs[n]), ..Entry::default() };
+    set.as_loud_as(Path::new(&songs[0]));
+    set.begin(entry(1)).unwrap();
+    (1..songs.len()).map(|n| set.make((n + 1 < songs.len()).then(|| entry(n + 1))).unwrap()).collect()
+}
+
+fn file(path: &Path) -> String { path.display().to_string() }
+
+/// The thread has the folder until it is done with what it does.
+fn no_files_left() {
+    let limit = Instant::now() + Duration::from_secs(20);
+    loop {
+        let left: Vec<_> = std::fs::read_dir(chilpa_dirs::cache().join("chiltuipa/dj")).into_iter().flatten().flatten().map(|e| e.path()).collect();
+        if left.is_empty() { return; }
+        assert!(Instant::now() < limit, "{left:?}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn a_song_cut_in_two_files_follows_without_a_gap() {
+    let room = room("files");
+    let songs = songs(&room);
+    let made = set(&room, &songs).remove(0);
+    let with = plain(&room, &[songs[0].clone(), file(&made.song.file), file(&made.tail.unwrap().file)]);
+    same_sound(&with, &plain(&room, &songs[..2]));
+}
+
+#[test]
+fn the_window_mixes_the_songs_and_shows_them_as_they_are_heard() {
+    let room = room("window");
+    let songs = songs(&room);
+    let wanted = set(&room, &songs);
+    let wanted = plain(&room, &[songs[0].clone(), file(&wanted[0].song.file), file(&wanted[1].song.file)]);
+    let _ = std::fs::remove_file(room.dir.join("chilpa-capture.raw"));
+    in_real_time();
+    let mut app = common::app(false, false);
+    play(&mut app.api, &songs);
+    common::wait(&mut app, "the first song", |app| app.now.playing && app.now.total > 0.0);
+    for c in ":dj on\n".chars() {
+        app.key(KeyEvent::new(if c == '\n' { KeyCode::Enter } else { KeyCode::Char(c) }, KeyModifiers::NONE));
+    }
+    assert!(app.notice.contains("DJ mode is on"), "{}", app.notice);
+    let (mut shown, mut words, mut last) = (Vec::<String>::new(), Vec::<String>::new(), 0.0);
+    let limit = Instant::now() + Duration::from_secs(90);
+    while app.now.playing {
+        app.tick();
+        assert!(app.now.error.is_empty() && Instant::now() < limit, "{:?}", app.now);
+        if !app.now.playing { break; }
+        if shown.last() != Some(&app.now.path) {
+            shown.push(app.now.path.clone());
+            last = 0.0;
+        }
+        // The place is the one in the song, and only goes on.
+        assert!(app.now.seconds >= last && app.now.seconds <= 14.0 && app.now.total == 14.0, "{:?} after {last}", app.now);
+        last = app.now.seconds;
+        assert_eq!(app.queue_place(), (shown.len(), 3));
+        for word in app.timers_text() {
+            if !words.contains(&word) { words.push(word); }
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(shown, songs, "each song is shown once and under its own name");
+    assert!(words.iter().any(|w| w.starts_with("DJ mode, next: ")), "{words:?}");
+    app.leave_dj();
+    assert_eq!(queue(&mut app.api), songs);
+    drop(app);
+    same_sound(&heard(&room), &wanted);
+    no_files_left();
+}
+
+#[test]
+fn the_player_mixes_too_and_off_gives_the_queue_back_as_it_was() {
+    let room = room("player");
+    let songs = songs(&room);
+    let without = plain(&room, &songs);
+    let _ = std::fs::remove_file(room.dir.join("chilpa-capture.raw"));
+    in_real_time();
+    let mut api = chiltuipa::services::new_facade();
+    play(&mut api, &songs);
+    let mut player = chiltuipa::player::FacadeEngine::new(api);
+    let set = |to: &str| PlayerCmd::Set { key: "dj".into(), value: to.into() };
+    player.player(set("on")).unwrap();
+    let limit = Instant::now() + Duration::from_secs(90);
+    let (mut shown, mut off) = (Vec::new(), false);
+    loop {
+        player.tick();
+        let seen = player.observe();
+        assert!(seen.sound.trouble.is_empty() && Instant::now() < limit, "{}", seen.sound.trouble);
+        assert_eq!(seen.queue.len(), 3, "a song stands once in the queue");
+        if player.api().now_playing().path.is_empty() || !player.api().now_playing().playing { break; }
+        let (at, title) = (seen.current.unwrap(), seen.now_playing.map(|t| t.title).unwrap_or_default());
+        if shown.last() != Some(&(at, title.clone())) && seen.position_ms > 300 { shown.push((at, title)); }
+        // The second song is one of ours by now. Off: it goes on to its end, and then the third as it is.
+        if at == 1 && seen.position_ms > 3_000 && !off {
+            assert_ne!(player.api().now_playing().path, songs[1]);
+            assert!(seen.sound.processing.contains("DJ mode"), "{:?}", seen.sound.processing);
+            player.player(set("toggle")).unwrap();
+            off = true;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(off);
+    assert_eq!(shown.iter().map(|(at, _)| *at).collect::<Vec<_>>(), [0, 1, 2], "{shown:?}");
+    assert_eq!(queue(player.api()), songs);
+    drop(player);
+    // The changes were planned but none was heard: the sound is bit for bit the one without DJ mode.
+    same_sound(&heard(&room), &without);
+    no_files_left();
+}
+
+#[test]
+fn a_change_of_the_queue_and_a_step_back_leave_no_song_behind() {
+    let room = room("edits");
+    let songs = songs(&room);
+    in_real_time();
+    let (mut api, mut dj) = (chiltuipa::services::new_facade(), Dj::default());
+    api.use_output("file:capture", false);
+    play(&mut api, &songs);
+    dj.switch_on(&mut api).unwrap();
+    until(&mut api, "a mixed song", |api| { dj.tick(api); dj.is_in_queue() });
+    assert_ne!(queue(&mut api), songs);
+
+    // The listener puts a song in front: what was mixed for that place is not wanted there any more.
+    api.play_next_here(&songs[2..]);
+    until(&mut api, "the queue as the listener has it", |api| { dj.tick(api); !dj.is_in_queue() });
+    assert_eq!(queue(&mut api), [&songs[0], &songs[2], &songs[1], &songs[2]].map(String::clone));
+
+    // Mixed anew, and on to it. Then back to the first one.
+    until(&mut api, "a mixed song", |api| { dj.tick(api); dj.is_in_queue() });
+    dj.before_next(&mut api);
+    api.next_track();
+    until(&mut api, "the mixed song plays", |api| { dj.tick(api); api.now_playing().path.ends_with("song.wav") && api.now_playing().seconds > 0.2 });
+    assert_eq!(dj.heard(api.now_playing().index, 1.0).unwrap().row.path, songs[2]);
+    let first = api.listen_rows(serde_json::from_str::<serde_json::Value>(&api.listen_json()).unwrap()["active"].as_str().unwrap().parse().unwrap(), "", true).1;
+    let first = first.into_iter().find(|key| !key.is_empty()).unwrap();
+    assert!(api.listen_row_action(&first, "play", ""));
+    until(&mut api, "the first song again", |api| { dj.tick(api); api.now_playing().path == songs[0] && api.now_playing().seconds > 0.2 });
+    // What is ready still is what comes next, so it stays.
+    assert!(dj.is_in_queue());
+    assert_eq!(queue(&mut api).iter().filter(|path| path.ends_with("song.wav")).count(), 1);
+
+    // Off: the queue is the listener's again, with each song in its place.
+    dj.switch_off(&mut api);
+    assert!(!dj.is_in_queue() && !dj.is_on());
+    dj.tick(&mut api);
+    assert_eq!(queue(&mut api), [&songs[0], &songs[2], &songs[1], &songs[2]].map(String::clone));
+    api.stop();
+    no_files_left();
+}
+
+#[test]
+fn what_a_killed_run_left_in_the_queue_is_put_back() {
+    let room = room("killed");
+    let songs = songs(&room);
+    in_real_time();
+    let (mut api, mut dj) = (chiltuipa::services::new_facade(), Dj::default());
+    api.use_output("file:capture", false);
+    play(&mut api, &songs);
+    dj.switch_on(&mut api).unwrap();
+    until(&mut api, "a mixed song", |api| { dj.tick(api); dj.is_in_queue() });
+    // Of a run that goes on nothing is touched.
+    Dj::mend(&mut api);
+    assert_ne!(queue(&mut api), songs);
+    until(&mut api, "the mixed song plays", |api| { dj.tick(api); api.now_playing().path.ends_with("song.wav") });
+    drop(dj);
+    api.stop();
+    // The thread has the folder until it is done.
+    let limit = Instant::now() + Duration::from_secs(60);
+    while queue(&mut api) != songs {
+        assert!(Instant::now() < limit, "{:?}", queue(&mut api));
+        Dj::mend(&mut api);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // And Play goes on with the song whose file was heard.
+    api.set_paused(false);
+    until(&mut api, "the song itself", |api| api.now_playing().path == songs[1] && api.now_playing().seconds > 0.2);
+    api.stop();
+    no_files_left();
+}
+
+#[test]
+fn a_song_that_cannot_be_mixed_is_played_as_it_is() {
+    let room = room("unreadable");
+    let [a, b, c] = songs(&room);
+    let broken = room.dir.join("broken.flac");
+    std::fs::write(&broken, b"fLaC and no more").unwrap();
+    let all = [a, file(&broken), b, c];
+    in_real_time();
+    let (mut api, mut dj) = (chiltuipa::services::new_facade(), Dj::default());
+    api.use_output("file:capture", false);
+    play(&mut api, &all);
+    dj.switch_on(&mut api).unwrap();
+    until(&mut api, "two seconds", |api| { dj.tick(api); api.now_playing().seconds > 4.0 });
+    assert!(!dj.is_in_queue() && dj.is_on());
+    assert_eq!(queue(&mut api), all);
+    assert!(dj.holds_order().is_some());
+    dj.leave(&mut api);
+    api.stop();
+    no_files_left();
+}

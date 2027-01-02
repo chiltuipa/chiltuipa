@@ -615,6 +615,7 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
     }
     if alone.is_none() {
         app.leave_station();
+        app.leave_dj();
     }
     looped?;
     let _ = write!(stdout(), "{}", app.gallery.kind().farewell());
@@ -632,7 +633,8 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
         drop(out);
         drop(screen);
         let detached_radio = app.take_detached_radio();
-        chiltuipa::player::process::go_on(ready, app.into_api(), media, detached_radio, front, &LEAVE);
+        let dj = app.take_dj();
+        chiltuipa::player::process::go_on(ready, app.into_api(), media, detached_radio, dj, front, &LEAVE);
     }
     settle_settings();
     // Closing waits for the player and the card; past three seconds the

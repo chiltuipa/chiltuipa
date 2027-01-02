@@ -27,6 +27,16 @@ What chiltuipa 0.5.1 cannot do or has not been tested on. Each line links the op
 - Network speakers are told the next song ahead of time, tested against pretend speakers only: how long the silence between two songs is on a real Google Cast, Sonos or DLNA speaker has not been measured yet. The macOS and Windows programs, and a build from this repository without `scripts/setup.sh`, use Chilpa as it is and load each song when the one before is over. BluOS players are not told ahead ([#435](https://github.com/chiltuipa/chiltuipa/issues/435)).
 - Playback may stop when the sound moves to a Bluetooth headset ([#35](https://github.com/chiltuipa/chiltuipa/issues/35)).
 
+## DJ mode
+
+- Two songs are blended with their beats together only when their tempos are nearly the same, because no song is played faster or slower yet; others get another change ([#516](https://github.com/chiltuipa/chiltuipa/issues/516)). No voices or lines of one song are laid over another.
+- The first change after `:dj` is a plain join: the song that plays is not touched, and so not faded either.
+- Going to a place behind the point where the next song comes in leads to just before the change.
+- "Recently played" on Home and the play counts do not know a mixed song as the one of your library: it is written down by its title, artist and album only. Lyrics are not shown for it.
+- It is off on network speakers and while one song is repeated. While it plays, shuffle cannot be changed and the queue cannot be saved as a playlist.
+- In a window of the background player nothing but the line about the sound says that DJ mode is on.
+- The changes were tested with made-up music. Nobody has judged a whole evening of it by ear yet.
+
 ## Screen readers
 
 - Only Orca 51 in a VTE terminal (GNOME Terminal and Xfce's terminal are of this kind) has been tested, in a machine test; no blind user has tested it yet. Braille displays, other screen readers and other terminals were not tested.

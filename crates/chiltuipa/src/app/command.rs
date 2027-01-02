@@ -36,7 +36,7 @@ pub const PAGES: &[NamedPage] = &[
 ];
 
 /// The command words that are this window's own.
-const OWN_COMMANDS: &[&str] = &["add ", "block genre ", "boss", "detach", "discover again", "discover off", "discover on", "headless", "icons", "icons off", "icons on", "infinite off", "infinite on", "infinite", "intro ", "intro", "keyline off", "keyline on", "language ", "lyrics follow", "lyrics reject", "lyrics source", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "play ", "playlist add", "playlist delete", "playlist doubles", "playlist export ", "playlist gone", "playlist import ", "playlist merge ", "playlist new ", "playlist play", "playlist rename ", "playlist sort", "playlist split ", "q", "qa", "quit", "radio ", "restart", "skipsilent off", "skipsilent on", "sleep end", "source icon", "source off", "source word", "start albums", "start home", "stopafter off", "stopafter on", "stopafter", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme borland", "theme bunny", "theme chilpa", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme reload", "theme ribbon", "theme terminal", "theme turbo", "unblock genre "];
+const OWN_COMMANDS: &[&str] = &["add ", "block genre ", "boss", "detach", "discover again", "discover off", "discover on", "dj off", "dj on", "dj", "headless", "icons", "icons off", "icons on", "infinite off", "infinite on", "infinite", "intro ", "intro", "keyline off", "keyline on", "language ", "lyrics follow", "lyrics reject", "lyrics source", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "play ", "playlist add", "playlist delete", "playlist doubles", "playlist export ", "playlist gone", "playlist import ", "playlist merge ", "playlist new ", "playlist play", "playlist rename ", "playlist sort", "playlist split ", "q", "qa", "quit", "radio ", "restart", "skipsilent off", "skipsilent on", "sleep end", "source icon", "source off", "source word", "start albums", "start home", "stopafter off", "stopafter on", "stopafter", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme borland", "theme bunny", "theme chilpa", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme reload", "theme ribbon", "theme terminal", "theme turbo", "unblock genre "];
 
 impl App {
     pub(super) fn open_command(&mut self, initial: &str) {
@@ -361,6 +361,7 @@ impl App {
             }
             "language" => Some(self.language_command(rest)),
             "output" => Some(self.output_command(rest)),
+            "dj" => Some(self.dj_command(rest)),
             "infinite" => Some(match rest {
                 "" => {
                     let on = !self.infinite_on();

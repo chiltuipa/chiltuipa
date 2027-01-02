@@ -1,0 +1,2 @@
+type: Added
+DJ mode: `:dj` mixes the songs that follow into each other, in the window and in the background player. The song that plays is not disturbed, the next songs come in with a blend on the beat, a clean cut, an echo or on the last hit, in an order with small steps of tempo, and albums keep theirs. Without the DJ models the changes are plain. `:dj off` gives the queue back as it was ([#519](https://github.com/chiltuipa/chiltuipa/issues/519)).

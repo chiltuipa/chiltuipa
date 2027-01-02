@@ -5877,3 +5877,60 @@ msgstr[0] "중복 {}곡을 표시했습니다"
 msgid "{} double is marked; d takes it out"
 msgid_plural "{} doubles are marked; d takes them out"
 msgstr[0] "중복 {}곡을 표시했습니다. d로 뺍니다"
+
+msgid "DJ mode"
+msgstr "DJ 모드"
+
+msgid "DJ mode is on already."
+msgstr "DJ 모드가 이미 켜져 있습니다."
+
+msgid "DJ mode cannot write its files: {}"
+msgstr "DJ 모드가 파일을 쓸 수 없습니다: {}"
+
+msgid "DJ mode cannot start: {}"
+msgstr "DJ 모드를 시작할 수 없습니다: {}"
+
+msgid "DJ mode is on. The song that plays goes on; the next ones are mixed."
+msgstr "DJ 모드를 켰습니다. 재생 중인 곡은 계속되고 다음 곡부터 믹스됩니다."
+
+msgid "DJ mode is off already."
+msgstr "DJ 모드가 이미 꺼져 있습니다."
+
+msgid "DJ mode is off. The song that plays goes on."
+msgstr "DJ 모드를 껐습니다. 재생 중인 곡은 계속됩니다."
+
+msgid "DJ mode does not work while one song is repeated."
+msgstr "한 곡 반복 중에는 DJ 모드를 쓸 수 없습니다."
+
+msgid "DJ mode does not work on a network speaker yet."
+msgstr "DJ 모드는 아직 네트워크 스피커에서 쓸 수 없습니다."
+
+msgid "Shuffle and repeating one song cannot be changed while DJ mode plays. :dj off ends it."
+msgstr "DJ 모드가 재생되는 동안에는 셔플과 한 곡 반복을 바꿀 수 없습니다. :dj off 로 끝냅니다."
+
+msgid "DJ mode, next: {}"
+msgstr "DJ 모드, 다음 곡: {}"
+
+msgid "DJ mode, preparing the next song"
+msgstr "DJ 모드, 다음 곡 준비 중"
+
+msgid "The queue cannot be saved as a playlist while DJ mode plays. :dj off ends it after this song."
+msgstr "DJ 모드가 재생되는 동안에는 대기열을 재생목록으로 저장할 수 없습니다. :dj off 로 이 곡 다음에 끝냅니다."
+
+msgid "DJ mode is off."
+msgstr "DJ 모드가 꺼졌습니다."
+
+msgid "DJ mode has no models, so the changes are plain. The guide says how to get them."
+msgstr "DJ 모드에 모델이 없어 전환이 단순합니다. 받는 방법은 안내서에 있습니다."
+
+msgid "DJ mode stopped because of a fault. The music goes on without it."
+msgstr "오류로 DJ 모드가 멈췄습니다. 음악은 계속 재생됩니다."
+
+msgid "DJ mode is off: {}"
+msgstr "DJ 모드가 꺼졌습니다: {}"
+
+msgid "Changed"
+msgstr "변경됨"
+
+msgid "Use :dj, :dj on or :dj off"
+msgstr ":dj, :dj on 또는 :dj off 를 쓰세요"

@@ -277,6 +277,9 @@ msgstr "In live radio kun je niet spoelen."
 msgid "Change how often the folder is read again"
 msgstr "Wijzigen hoe vaak de map opnieuw wordt ingelezen"
 
+msgid "Changed"
+msgstr "Gewijzigd"
+
 msgid "Check for updates, or copy a link or code"
 msgstr "Op updates controleren, of een link of code kopiëren"
 
@@ -373,6 +376,51 @@ msgid "Created smart playlist \"{}\" ({} song)."
 msgid_plural "Created smart playlist \"{}\" ({} songs)."
 msgstr[0] "Slimme afspeellijst ‘{}’ aangemaakt ({} nummer)."
 msgstr[1] "Slimme afspeellijst ‘{}’ aangemaakt ({} nummers)."
+
+msgid "DJ mode"
+msgstr "DJ-modus"
+
+msgid "DJ mode cannot start: {}"
+msgstr "De DJ-modus kan niet starten: {}"
+
+msgid "DJ mode cannot write its files: {}"
+msgstr "De DJ-modus kan zijn bestanden niet schrijven: {}"
+
+msgid "DJ mode does not work on a network speaker yet."
+msgstr "De DJ-modus werkt nog niet op een netwerkluidspreker."
+
+msgid "DJ mode does not work while one song is repeated."
+msgstr "De DJ-modus werkt niet zolang één nummer wordt herhaald."
+
+msgid "DJ mode has no models, so the changes are plain. The guide says how to get them."
+msgstr "De DJ-modus heeft geen modellen, dus de overgangen zijn eenvoudig. In de handleiding staat hoe je ze krijgt."
+
+msgid "DJ mode is off already."
+msgstr "De DJ-modus staat al uit."
+
+msgid "DJ mode is off."
+msgstr "De DJ-modus staat uit."
+
+msgid "DJ mode is off. The song that plays goes on."
+msgstr "DJ-modus uit. Het huidige nummer speelt door."
+
+msgid "DJ mode is off: {}"
+msgstr "De DJ-modus staat uit: {}"
+
+msgid "DJ mode is on already."
+msgstr "De DJ-modus staat al aan."
+
+msgid "DJ mode is on. The song that plays goes on; the next ones are mixed."
+msgstr "DJ-modus aan. Het huidige nummer speelt door; de volgende worden gemixt."
+
+msgid "DJ mode stopped because of a fault. The music goes on without it."
+msgstr "De DJ-modus is door een fout gestopt. De muziek speelt zonder hem door."
+
+msgid "DJ mode, next: {}"
+msgstr "DJ-modus, hierna: {}"
+
+msgid "DJ mode, preparing the next song"
+msgstr "DJ-modus, het volgende nummer wordt voorbereid"
 
 msgid "Delete the open playlist, or the one under the cursor, after one question (D)"
 msgstr "De open afspeellijst of die onder de cursor verwijderen, na één vraag (D)"
@@ -1376,6 +1424,9 @@ msgstr "De regel met de toetsen onderaan tonen of verbergen"
 msgid "Show the words of the song; follow the sung line again, or ask for other lyrics"
 msgstr "De songtekst tonen; de gezongen regel weer volgen of een andere tekst zoeken"
 
+msgid "Shuffle and repeating one song cannot be changed while DJ mode plays. :dj off ends it."
+msgstr "Willekeurig en één nummer herhalen zijn niet te wijzigen zolang de DJ-modus speelt. :dj off beëindigt hem."
+
 msgid "Shuffle off"
 msgstr "Shuffle uit"
 
@@ -1910,6 +1961,9 @@ msgstr "Het programma opent de volgende keer op de albumpagina"
 msgid "The program opens on the home page next time"
 msgstr "Het programma opent de volgende keer op de startpagina"
 
+msgid "The queue cannot be saved as a playlist while DJ mode plays. :dj off ends it after this song."
+msgstr "De wachtrij is niet als afspeellijst op te slaan zolang de DJ-modus speelt. :dj off beëindigt hem na dit nummer."
+
 msgid "The queue could not be changed"
 msgstr "De wachtrij kon niet worden gewijzigd"
 
@@ -2083,6 +2137,9 @@ msgstr "Gebruik :block genre NAME of :unblock genre NAME; B blokkeert een arties
 
 msgid "Use :discover on, :discover off or :discover again"
 msgstr "Gebruik :discover on, :discover off of :discover again"
+
+msgid "Use :dj, :dj on or :dj off"
+msgstr "Gebruik :dj, :dj on of :dj off"
 
 msgid "Use :enter play or :enter open"
 msgstr "Gebruik :enter play of :enter open"
