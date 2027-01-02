@@ -450,6 +450,7 @@ fn at_own_speed(mut change: plan::Change) -> plan::Change {
         change.kind = plan::Kind::Fade;
         change.leave.gain = vec![plan::Point { at: change.leave.end - change.leave.begin, value: 0.0 }];
         change.enter.gain.clear();
+        change.bass = None;
         change.repeats.clear();
     }
     change.enter.speed.clear();
@@ -615,7 +616,7 @@ mod tests {
             reason: String::new(),
             leave: plan::Leave { begin: 100.0, end, gain: Vec::new() },
             enter: plan::Enter { after: 0.0, from: 0.0, gain: Vec::new(), speed: vec![plan::Point { at: 0.0, value: speed }] },
-            bass: None,
+            bass: Some(8.0),
             repeats: Vec::new(),
         };
         assert!(drift(&change(1.001, 116.0)) < DRIFT_MOST);
@@ -625,5 +626,7 @@ mod tests {
         assert!(close.enter.speed.is_empty() && apart.enter.speed.is_empty());
         assert_eq!((close.kind, apart.kind), (plan::Kind::BassHandover, plan::Kind::Fade));
         assert_eq!(apart.leave.gain, [plan::Point { at: 16.0, value: 0.0 }]);
+        // In a fade the new song has its bass from its first sound on.
+        assert_eq!((close.bass, apart.bass), (Some(8.0), None));
     }
 }

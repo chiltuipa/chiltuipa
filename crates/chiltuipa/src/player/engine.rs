@@ -120,6 +120,7 @@ pub fn read_cast_state(api: &Chilpa) -> (chilpa_chiltuipa_outputs::CastStatus, C
     (status, cast)
 }
 use super::output_watch::{Look, OutputWatch, ASKED};
+use crate::app::Playing;
 use crate::station::{Heard, Order};
 use chilpa_chiltuipa_timers::Act;
 use chilpa_chiltuipa_tui_player::{Engine, EngineError, EnqueueAt, PlayerCmd, QueueCmd};
@@ -420,6 +421,19 @@ impl FacadeEngine {
     pub fn api(&mut self) -> &mut Chilpa {
         crate::services::keep();
         &mut self.api
+    }
+
+    /// What the desktop's media controls are told: the song that is heard, also when DJ mode made a file of it.
+    pub fn shown(&self) -> Playing {
+        let now = self.api.now_playing();
+        let mut shown = Playing {
+            path: now.path.clone(), title: now.title.clone(), artist: now.artist.clone(), album: now.album.clone(),
+            artwork: now.artwork_path.clone(), playing: now.playing, paused: now.paused, live: now.live,
+            seconds: now.seconds.floor(), total: now.total_seconds.floor(),
+            ..Playing::default()
+        };
+        if let Some(heard) = self.dj.heard(now.index, now.seconds) { heard.show(&mut shown); }
+        shown
     }
 
     /// What a window shows about the sound, as `app/tick.rs` collects it for a window of its own: the

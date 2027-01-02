@@ -20,6 +20,7 @@
 //! - The files are in a folder of this run that is locked. What a run that was killed left in a saved queue is put back
 //!   when the next one starts.
 
+use crate::app::Playing;
 use chilpa_api::{Chilpa, Repeat, TrackEntry, TrackRow};
 use chilpa_chiltuipa_dj_models::{load, Model};
 use chilpa_chiltuipa_dj_stream::set::{BeatsModel, BEATS_THREAD, Entry, Made, Models, SetMaker, Sound, VoicesModel};
@@ -73,6 +74,20 @@ pub struct Heard {
     pub row: TrackRow,
     pub seconds: f64,
     pub total: f64,
+}
+
+impl Heard {
+    /// Puts the song in place of the file, for everything that shows what plays: the window and the desktop's media controls.
+    pub fn show(self, shown: &mut Playing) {
+        shown.path = self.row.path;
+        shown.title = self.row.title;
+        shown.artist = self.row.artist;
+        shown.album = self.row.album;
+        shown.artwork = self.row.artwork_path;
+        shown.seconds = self.seconds.floor();
+        shown.total = self.total.floor();
+        shown.bit_perfect = false;
+    }
 }
 
 /// A song that stands in the queue as files of ours. The numbers are places in the facade's list, which never change.
@@ -196,7 +211,7 @@ pub struct Dj {
     /// Songs that are played as they are, by their path.
     as_they_are: HashSet<String>,
     sound: Option<Sound>,
-    /// The thread was told the loudness of the set.
+    /// The thread knows the loudness of the set: it answered since it was told. A job that was stopped may have ended before.
     begun: bool,
     failures: u32,
     voices: bool,
@@ -510,7 +525,6 @@ impl Dj {
         self.number += 1;
         let job = Job::Make { number: self.number, song: song as u64, loud, begin, next: next.to_vec() };
         if self.worker.as_ref().is_some_and(|w| w.jobs.send(job).is_ok()) {
-            self.begun = true;
             self.asked = Some(Asked { song, row, behind: playing, change });
         }
     }
@@ -546,6 +560,7 @@ impl Dj {
             remove_unwanted(&done);
             return false;
         };
+        self.begun = true;
         match done {
             Done::Made { made, next, .. } => {
                 if let Err(made) = self.put_in(api, &asked, made, next.and_then(|n| usize::try_from(n).ok())) {
@@ -622,7 +637,10 @@ impl Dj {
         songs.retain(|file, _| Path::new(file).exists());
         songs.extend(files.iter().map(|file| (file.clone(), song.to_string())));
         let moved: Vec<_> = self.moved.iter().map(|m| (&m.song, &m.over)).collect();
-        let _ = serde_json::to_vec(&(songs, moved)).map(|text| std::fs::write(list, text));
+        let Ok(text) = serde_json::to_vec(&(songs, moved)) else { return };
+        // A run that is killed while it writes leaves the list before this one, not half of it.
+        let part = list.with_extension("part");
+        let _ = std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, &list));
     }
 
     /// Deletes the files nothing in the queue needs.

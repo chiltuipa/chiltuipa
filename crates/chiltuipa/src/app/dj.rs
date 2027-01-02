@@ -36,14 +36,7 @@ impl App {
     pub(super) fn dj_shown(&self, shown: &mut Playing) {
         let Some(heard) = self.dj_heard() else { return };
         let (place, songs) = self.queue_place();
-        shown.path = heard.row.path;
-        shown.title = heard.row.title;
-        shown.artist = heard.row.artist;
-        shown.album = heard.row.album;
-        shown.artwork = heard.row.artwork_path;
-        shown.seconds = heard.seconds.floor();
-        shown.total = heard.total.floor();
-        shown.bit_perfect = false;
+        heard.show(shown);
         (shown.index, shown.count) = (place.saturating_sub(1), songs);
     }
 

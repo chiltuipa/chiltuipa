@@ -18,8 +18,7 @@ use chilpa_chiltuipa_tui_player::{Config, EndReason, Engine, EngineError, Host, 
 use serde_json::Value;
 
 use super::FacadeEngine;
-use crate::app::Playing;
-use crate::media::{self, Media};
+use crate::media::{self, Desk, Media};
 use crate::overlay;
 
 /// The profile name of the socket; the window asks for the same one.
@@ -516,9 +515,9 @@ pub fn wait_then_release(host: Host, lock: overlay::ProfileLock) -> chilpa_chilt
 
 /// The facade's engine with the desktop's media controls, which live on the loop thread: what they
 /// ask goes through `player`, the one path every command takes.
-pub struct ProcessEngine {
+pub struct ProcessEngine<D: Desk = chilpa_chiltuipa_media::Handle> {
     inner: FacadeEngine,
-    media: Option<Media>,
+    media: Option<Media<D>>,
     last: Option<Instant>,
     /// When the queue was last changed and not yet written down.
     unsaved: Option<Instant>,
@@ -528,11 +527,16 @@ impl ProcessEngine {
     pub fn new(inner: FacadeEngine) -> Self {
         Self::with(inner, media::start())
     }
+}
 
+impl<D: Desk> ProcessEngine<D> {
     /// The same with the media controls a window had already.
-    pub fn with(inner: FacadeEngine, media: Option<Media>) -> Self {
+    pub fn with(inner: FacadeEngine, media: Option<Media<D>>) -> Self {
         ProcessEngine { inner, media, last: None, unsaved: None }
     }
+
+    /// The facade, for tests.
+    pub fn api(&mut self) -> &mut chilpa_api::Chilpa { self.inner.api() }
 
     fn sync_media(&mut self) {
         let Some(media) = self.media.as_mut() else { return };
@@ -541,15 +545,8 @@ impl ProcessEngine {
             return;
         }
         self.last = Some(now);
-        let api = self.inner.api();
-        let n = api.now_playing();
-        let playing = Playing {
-            path: n.path.clone(), title: n.title.clone(), artist: n.artist.clone(), album: n.album.clone(),
-            artwork: n.artwork_path.clone(), playing: n.playing, paused: n.paused, live: n.live,
-            seconds: n.seconds.floor(), total: n.total_seconds.floor(),
-            ..Playing::default()
-        };
-        let volume = f64::from(api.player_volume().percent) / 100.0;
+        let playing = self.inner.shown();
+        let volume = f64::from(self.inner.api().player_volume().percent) / 100.0;
         let mut asked = Vec::new();
         media.sync_with(&playing, volume, now, &mut |name, args| asked.push((name.to_string(), args.clone())));
         for (name, args) in asked {
@@ -560,7 +557,7 @@ impl ProcessEngine {
     }
 }
 
-impl Engine for ProcessEngine {
+impl<D: Desk + 'static> Engine for ProcessEngine<D> {
     fn observe(&mut self) -> Observed { self.inner.observe() }
     fn player(&mut self, cmd: PlayerCmd) -> Result<(), EngineError> {
         self.inner.asked_now();

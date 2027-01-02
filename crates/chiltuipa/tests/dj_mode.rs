@@ -4,15 +4,19 @@
 mod common;
 mod flac;
 
-use chilpa_api::Chilpa;
+use chilpa_api::{Chilpa, TrackEntry};
+use chilpa_chiltuipa_media::{Command, Status, Track};
 use chilpa_chiltuipa_dj_stream::set::{Entry, Made, Models, SetMaker, Sound};
 use chilpa_chiltuipa_dj_stream::SampleOut;
 use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd, QueueCmd};
+use chiltuipa::app::Playing;
 use chiltuipa::dj::Dj;
+use chiltuipa::media::{Desk, Media};
+use chiltuipa::player::process::ProcessEngine;
 use common::Room;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const RATE: u32 = 44_100;
@@ -428,6 +432,102 @@ fn a_window_of_the_player_that_goes_to_a_song_hears_only_that_song() {
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(player.api().now_playing().seconds < 2.0);
+    drop(player);
+    no_files_left();
+}
+
+/// The tracks and the places, in seconds, a pretend desktop is told.
+#[derive(Clone, Default)]
+struct Told(Arc<Mutex<(Vec<Track>, Vec<u64>)>>);
+
+impl Told {
+    fn take(&self) -> (Vec<Track>, Vec<u64>) { std::mem::take(&mut self.0.lock().unwrap()) }
+}
+
+impl Desk for Told {
+    fn set_track(&self, track: &Track) { self.0.lock().unwrap().0.push(track.clone()); }
+    fn set_status(&self, _: Status, place: Option<Duration>) { self.0.lock().unwrap().1.extend(place.map(|p| p.as_secs())); }
+    fn set_volume(&self, _: f64) {}
+    fn seeked(&self, place: Duration) { self.0.lock().unwrap().1.push(place.as_secs()); }
+}
+
+/// A player whose desktop is a pretend one.
+type OnDesk = ProcessEngine<Told>;
+
+fn player_until(player: &mut OnDesk, what: &str, mut done: impl FnMut(&mut OnDesk) -> bool) {
+    let limit = Instant::now() + Duration::from_secs(90);
+    while !done(player) {
+        assert!(Instant::now() < limit, "never: {what}; {:?}", player.api().now_playing());
+        player.tick();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// The place in the song, in seconds.
+fn place(player: &mut OnDesk) -> f64 { player.observe().position_ms as f64 / 1000.0 }
+
+fn plays(player: &mut OnDesk, kind: &str) -> bool {
+    let now = player.api().now_playing();
+    now.path.ends_with(kind) && now.seconds > 0.1
+}
+
+/// The desktop sends back the places it was told, so they have to be those of the song and not of the file. The third song
+/// has both files that differ: one that begins with a change, and the rest of the song behind it.
+#[test]
+fn the_desktops_media_controls_show_the_song_and_jump_in_it() {
+    let turn = common::turn();
+    let (one, other) = (turn.join("music").join("Anna Bell").join("Morning Field"), turn.join("music").join("夜の庭園").join("Stones"));
+    let songs = [one.join("1 Dew.wav"), other.join("1 Moss.wav"), one.join("3 Lark.wav"), other.join("2 Lantern.wav")].map(|path| file(&path));
+    in_real_time();
+    let mut api = chiltuipa::services::new_facade();
+    play(&mut api, &songs);
+    let active = serde_json::from_str::<serde_json::Value>(&api.listen_json()).unwrap()["active"].as_str().unwrap().parse().unwrap();
+    let wanted: Vec<Track> = api.listen_rows(active, "", true).0.into_iter().filter_map(|row| match row {
+        TrackEntry::Track(row) => Some(chiltuipa::media::track(&Playing { title: row.title, artist: row.artist, album: row.album, artwork: row.artwork_path, total: 30.0, ..Playing::default() })),
+        TrackEntry::Header(_) => None,
+    }).collect();
+    assert!(wanted.len() == 4 && wanted.iter().all(|track| track.art_url.is_some()) && wanted[1].art_url != wanted[2].art_url, "{wanted:?}");
+
+    let (ask, asked) = mpsc::channel();
+    let told = Told::default();
+    let mut player = ProcessEngine::with(chiltuipa::player::FacadeEngine::new(api), Some(Media::with(told.clone(), asked)));
+    let switch = |to: &str| PlayerCmd::Set { key: "dj".into(), value: to.into() };
+    let jump = |seconds: f64| ask.send(Command::SetPosition((seconds * 1e6) as i64)).unwrap();
+    let files = |player: &mut OnDesk| queue(player.api()).iter().filter(|path| path.ends_with("song.wav")).count();
+    player.player(switch("on")).unwrap();
+    player_until(&mut player, "the second song is ready", |player| files(player) == 1 && place(player) > 1.0);
+    told.take();
+    player.player(PlayerCmd::Next).unwrap();
+    player_until(&mut player, "the third song is ready", |player| plays(player, "song.wav") && files(player) == 2);
+    let second = player.api().now_playing().path.clone();
+
+    // To just before the change, and then into the file that begins with it.
+    jump(29.0);
+    player_until(&mut player, "the third song", |player| plays(player, "song.wav") && player.api().now_playing().path != second);
+    player_until(&mut player, "the desktop knows it", |_| told.0.lock().unwrap().0.len() > 1);
+    assert_eq!(told.take().0, wanted[1..3]);
+    jump(12.0);
+    let mut places = Vec::new();
+    player_until(&mut player, "the desktop is told the jump", |_| {
+        places = told.0.lock().unwrap().1.clone();
+        places.iter().any(|place| *place > 3)
+    });
+    let heard = place(&mut player);
+    assert!(places.last().is_some_and(|place| (12..=15).contains(place)) && (12.0..16.0).contains(&heard), "{places:?}, {heard}");
+
+    // Off: the rest of the song follows, in a file of its own.
+    player.player(switch("off")).unwrap();
+    jump(29.0);
+    player_until(&mut player, "the rest of the song", |player| plays(player, "tail.wav"));
+    let from = place(&mut player);
+    assert!((20.0..29.0).contains(&from), "{from}");
+    told.take();
+    player_until(&mut player, "more of the rest", |player| place(player) > from + 2.0);
+    jump(from + 0.1);
+    player_until(&mut player, "the jump back in the rest", |player| place(player) < from + 1.0);
+    assert!(player.api().now_playing().path.ends_with("tail.wav"));
+    let (tracks, places) = told.take();
+    assert!(tracks.is_empty() && places.iter().all(|place| *place as f64 > from - 1.5), "{tracks:?} {places:?}");
     drop(player);
     no_files_left();
 }

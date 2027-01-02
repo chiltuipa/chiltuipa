@@ -63,7 +63,7 @@ impl Rig {
             api.load_plugins();
             api.approve_plugin(ID);
             // Through the wrapper the real player has: a method it did not forward would answer "not yet" here too.
-            chiltuipa::player::process::ProcessEngine::with(FacadeEngine::new(api), None)
+            chiltuipa::player::process::ProcessEngine::with(FacadeEngine::new(api), None::<chiltuipa::media::Media>)
         }, Config::new(build, 9)).unwrap();
         Rig { host: Some(host), paths, _runtime: runtime }
     }
