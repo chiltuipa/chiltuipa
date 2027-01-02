@@ -1,18 +1,18 @@
 //! Conversion between the shared format (`chilpa-chiltuipa-dj`) and the planner's types
-//! (`chilpa-chiltuipa-dj-plan`), plus validation for features deferred to #516 and #518.
+//! (`chilpa-chiltuipa-dj-plan`), plus validation for features deferred to #518.
 use crate::echo::validate_repeats;
 use crate::error::{Error, Result};
+use crate::pace::check_repeats;
 use chilpa_chiltuipa_dj as fmt;
 use chilpa_chiltuipa_dj_plan as plan;
 
-/// Tolerance for checking whether a point value is unity (no speed or music separation requested).
+/// Tolerance for checking whether a point value is unity (no music separation requested).
 const UNITY_EPS: f64 = 1e-6;
 
 /// Verifies that a [`fmt::MixSheet`] uses only features this renderer implements.
 ///
-/// Leaves explicit seams for:
-/// - `#518` (borrowed voices): `leave.music` and `enter.music` with values other than `1.0`.
-/// - `#516` (tempo / speed changes): `leave.speed` and `enter.speed` with values other than `1.0`.
+/// Leaves an explicit seam for `#518` (borrowed voices): `leave.music` and `enter.music` with values
+/// other than `1.0`. A piece that would be repeated from a song at another speed is refused too.
 pub fn validate_supported(sheet: &fmt::MixSheet) -> Result<()> {
     for (i, ch) in sheet.changes.iter().enumerate() {
         if ch.leave.music.iter().any(|p| (p.value - 1.0).abs() > UNITY_EPS) {
@@ -29,23 +29,9 @@ pub fn validate_supported(sheet: &fmt::MixSheet) -> Result<()> {
                 detail: "borrowed voices (separating voice from music) arrive with #518".to_string(),
             });
         }
-        if ch.leave.speed.iter().any(|p| (p.value - 1.0).abs() > UNITY_EPS) {
-            return Err(Error::Unsupported {
-                change: i,
-                field: "leave.speed",
-                detail: "speed/tempo changes arrive with #516".to_string(),
-            });
-        }
-        if ch.enter.speed.iter().any(|p| (p.value - 1.0).abs() > UNITY_EPS) {
-            return Err(Error::Unsupported {
-                change: i,
-                field: "enter.speed",
-                detail: "speed/tempo changes arrive with #516".to_string(),
-            });
-        }
         validate_repeats(i, &ch.repeats)?;
     }
-    Ok(())
+    check_repeats(sheet)
 }
 
 /// Converts shared `SongNotes` into the planner's `SongNotes`.
@@ -86,10 +72,6 @@ pub fn notes_to_plan(n: &fmt::SongNotes) -> plan::SongNotes {
 }
 
 /// Converts a planner `MixSheet` into the versioned shared format `MixSheet`.
-///
-/// Any change that requests a speed change (`speed != 1.0`, deferred to `#516`) is simplified
-/// to a same-speed change so that `chiltuipa-dj plan` always emits a sheet `chiltuipa-dj play`
-/// can render without error.
 pub fn sheet_from_plan(p: &plan::MixSheet) -> fmt::MixSheet {
     let songs = p
         .songs
@@ -100,33 +82,6 @@ pub fn sheet_from_plan(p: &plan::MixSheet) -> fmt::MixSheet {
         .changes
         .iter()
         .map(|c| {
-            let needs_speed = c.enter.speed.iter().any(|pt| (pt.value - 1.0).abs() > UNITY_EPS);
-            if needs_speed {
-                // Keep the planned timing and bass handover as a plain same-speed fade.
-                let length = (c.leave.end - c.leave.begin).max(0.0);
-                let mut reason = c.reason.clone();
-                reason.push_str(" (Played without speed change; tempo changes arrive later.)");
-                return fmt::Change {
-                    kind: fmt::Kind::Fade,
-                    reason,
-                    leave: fmt::Leave {
-                        begin: c.leave.begin,
-                        end: c.leave.end,
-                        gain: if length > 0.0 { vec![fmt::Point { at: length, value: 0.0 }] } else { Vec::new() },
-                        music: Vec::new(),
-                        speed: Vec::new(),
-                    },
-                    enter: fmt::Enter {
-                        after: c.enter.after,
-                        from: c.enter.from,
-                        gain: Vec::new(),
-                        music: Vec::new(),
-                        speed: Vec::new(),
-                    },
-                    bass: c.bass,
-                    repeats: Vec::new(),
-                };
-            }
             fmt::Change {
                 kind: match c.kind {
                     plan::Kind::Joined => fmt::Kind::Joined,
@@ -144,14 +99,14 @@ pub fn sheet_from_plan(p: &plan::MixSheet) -> fmt::MixSheet {
                     end: c.leave.end,
                     gain: c.leave.gain.iter().map(|pt| fmt::Point { at: pt.at, value: pt.value }).collect(),
                     music: Vec::new(), // Seam for #518 borrowed voices.
-                    speed: Vec::new(), // Seam for #516 speed changes.
+                    speed: Vec::new(), // The planner only moves the new song.
                 },
                 enter: fmt::Enter {
                     after: c.enter.after,
                     from: c.enter.from,
                     gain: c.enter.gain.iter().map(|pt| fmt::Point { at: pt.at, value: pt.value }).collect(),
                     music: Vec::new(), // Seam for #518 borrowed voices.
-                    speed: Vec::new(), // Seam for #516 speed changes.
+                    speed: c.enter.speed.iter().map(|pt| fmt::Point { at: pt.at, value: pt.value }).collect(),
                 },
                 bass: c.bass,
                 repeats: c

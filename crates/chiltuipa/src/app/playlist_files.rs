@@ -1,5 +1,5 @@
-//! Playlist files: `:playlist import FILE`, `--import-playlist FILE` and
-//! `:playlist export FILE`.
+//! Playlist files: `:playlist import FILE`, `--import-playlist FILE`, `:open`
+//! of a playlist file, and `:playlist export FILE`.
 //!
 //! What a file names and which song of the library is meant is decided in
 //! `chilpa_chiltuipa_playlists::m3u`; this file reads the file, asks the disk
@@ -17,15 +17,24 @@
 //!   by words, a song that plays now goes before one that is only away.
 //! - Every song of the file that is not found is named in the report, and so
 //!   is the number of repeats that Chilpa did not take.
-//! - An import makes a new playlist and changes none that is there. An export
-//!   writes over a file, or into a music folder of the library, only for
-//!   `export!`, and only to a name that ends like a playlist file.
+//! - An import makes a new playlist and changes none that is there, but for
+//!   `import!`: that one gives the local playlist of the file's name the songs
+//!   of the file, as one edit that `u` takes back. It changes nothing when no
+//!   song was found or when more than one playlist has the name.
+//! - Of a folder only the playlist files right in it are read, and no more
+//!   than [`MAX_FILES`] files and the size of one large file together.
+//! - A playlist file that is opened is played in its order and kept nowhere.
+//! - An export writes over a file, or into a music folder of the library, only
+//!   for `export!`, and only to a name that ends like a playlist file.
 
+use super::playlist_edit::writes_too_much;
 use super::{App, Sheet};
-use chilpa_api::{Chilpa, CollectionQueueAction, Reader};
-use chilpa_chiltuipa_open::{check_path_text, looks_like_link, plain, unquote, MAX_NOTICE};
+use chilpa_api::open_media::{self, OpenedMedia};
+use chilpa_api::{Chilpa, CollectionQueueAction, Reader, TrackRow};
+use chilpa_chiltuipa_open::{check_path_text, check_paths, launch_text, looks_like_link, plain, unquote, MAX_NOTICE};
 use chilpa_chiltuipa_playlists::m3u::{self, ListError, Place};
-use std::collections::HashMap;
+use chilpa_chiltuipa_playlists::{Change, Marks, Song};
+use std::collections::{HashMap, HashSet};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
@@ -34,11 +43,16 @@ use std::sync::mpsc::{channel, Receiver, TryRecvError};
 const AUDIO: [&str; 14] = ["flac", "wav", "aiff", "aif", "m4a", "mp4", "alac", "aac", "mp3", "ogg", "oga", "opus", "dsf", "dff"];
 /// How many answers of the library's search are looked at for one song.
 const ANSWERS: usize = 50;
+/// The most playlist files one folder is read for.
+pub const MAX_FILES: usize = 100;
 
 /// A song of the file that was found: its number in the library (0: a file the library does not have) and its path.
 pub struct Found {
     id: i64,
     path: String,
+    /// Its place in the file, from 1, and what the file calls it.
+    number: usize,
+    shown: String,
 }
 
 /// A song of the file that was not found: its place in the file, from 1, and what the file calls it.
@@ -55,8 +69,15 @@ pub struct Import {
     lost: Vec<Lost>,
 }
 
+/// What each playlist file led to, by its name.
+type Imports = Vec<(String, Result<Import, String>)>;
+
 /// An import on its way.
-pub(super) type Importing = Receiver<Result<Import, String>>;
+pub(super) struct Importing {
+    told: Receiver<Result<Imports, String>>,
+    /// The playlist of that name is brought up to date.
+    again: bool,
+}
 
 fn list_error(why: ListError) -> String {
     match why {
@@ -67,11 +88,36 @@ fn list_error(why: ListError) -> String {
     }
 }
 
+fn unread(why: std::io::Error) -> String {
+    chilpa_i18n::t_args("The playlist file could not be read: {}", &[&why.to_string()])
+}
+
+/// Whether the name ends like a playlist file that can be read.
+pub(super) fn is_list(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("m3u") || e.eq_ignore_ascii_case("m3u8"))
+}
+
+/// The playlist files `path` stands for: itself, or those right in it when it is a folder, by name.
+pub fn files_of(path: &Path) -> Result<Vec<PathBuf>, String> {
+    if !path.is_dir() {
+        return Ok(vec![path.to_path_buf()]);
+    }
+    let lists = std::fs::read_dir(path).map_err(unread)?.filter_map(|entry| Some(entry.ok()?.path())).filter(|file| is_list(file) && file.is_file());
+    let mut files: Vec<PathBuf> = lists.take(MAX_FILES + 1).collect();
+    if files.is_empty() {
+        return Err(chilpa_i18n::t("That folder holds no .m3u or .m3u8 file"));
+    }
+    let bytes: u64 = files.iter().filter_map(|file| file.metadata().ok()).map(|file| file.len()).fold(0, u64::saturating_add);
+    if files.len() > MAX_FILES || (files.len() > 1 && bytes > m3u::MAX_BYTES as u64) {
+        return Err(chilpa_i18n::t("That folder holds too many playlist files; import them in parts"));
+    }
+    files.sort();
+    Ok(files)
+}
+
 /// The bytes of the file, never more than one over the limit. A pipe or a device is not read.
 fn bytes_of(path: &Path) -> Result<Vec<u8>, String> {
-    let unread = |why: std::io::Error| chilpa_i18n::t_args("The playlist file could not be read: {}", &[&why.to_string()]);
-    let is_list = path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("m3u") || e.eq_ignore_ascii_case("m3u8"));
-    if !std::fs::metadata(path).map_err(unread)?.is_file() || !is_list {
+    if !std::fs::metadata(path).map_err(unread)?.is_file() || !is_list(path) {
         return Err(chilpa_i18n::t("Only .m3u and .m3u8 files can be imported"));
     }
     let mut bytes = Vec::new();
@@ -89,20 +135,20 @@ fn known(reader: &Reader, paths: &[String]) -> HashMap<String, i64> {
 
 /// Looks on the disk for a path the library does not know as it is written: the library may have it under its real
 /// path, and a file it does not have at all is taken as it is.
-fn on_disk(reader: &Reader, path: &Path) -> Option<Found> {
+fn on_disk(reader: &Reader, path: &Path) -> Option<(i64, String)> {
     if !path.is_file() {
         return None;
     }
     let real = crate::platform::real_path(path).ok()?.to_str()?.to_string();
     if let Some((path, id)) = known(reader, &[real]).into_iter().next() {
-        return Some(Found { id, path });
+        return Some((id, path));
     }
     let audio = path.extension().and_then(|e| e.to_str()).is_some_and(|e| AUDIO.contains(&e.to_ascii_lowercase().as_str()));
-    audio.then(|| path.to_str().map(|path| Found { id: 0, path: path.to_string() })).flatten()
+    audio.then(|| path.to_str().map(|path| (0, path.to_string()))).flatten()
 }
 
 /// Asks the library for a song by what the file says of it.
-fn by_words(reader: &Reader, entry: &m3u::Entry) -> Option<Found> {
+fn by_words(reader: &Reader, entry: &m3u::Entry) -> Option<(i64, String)> {
     m3u::asks(entry).iter().find_map(|ask| {
         let (here, away): (Vec<_>, Vec<_>) = reader.find(&ask.words(), ANSWERS).tracks.into_iter().partition(|row| row.available);
         [here, away].into_iter().find_map(|mut rows| {
@@ -111,7 +157,7 @@ fn by_words(reader: &Reader, entry: &m3u::Entry) -> Option<Found> {
                 .map(|row| m3u::Song { title: row.title.clone(), artist: row.artist.clone(), album: row.album.clone(), seconds: (row.duration_ms + 500) / 1000 })
                 .collect();
             let row = rows.swap_remove(m3u::best(ask, entry.seconds, &songs)?);
-            Some(Found { id: row.id, path: row.path })
+            Some((row.id, row.path))
         })
     })
 }
@@ -135,13 +181,51 @@ pub fn read_file(path: &Path, reader: &Reader) -> Result<Import, String> {
     let library = known(reader, &paths);
     let mut import = Import { name, songs: Vec::new(), lost: Vec::new() };
     for (at, (entry, ways)) in list.entries.iter().zip(&ways).enumerate() {
-        let in_library = ways.iter().filter_map(|way| way.to_str()).find_map(|way| library.get(way).map(|id| Found { id: *id, path: way.to_string() }));
+        let in_library = ways.iter().filter_map(|way| way.to_str()).find_map(|way| library.get(way).map(|id| (*id, way.to_string())));
         match in_library.or_else(|| ways.iter().find_map(|way| on_disk(reader, way))).or_else(|| by_words(reader, entry)) {
-            Some(song) => import.songs.push(song),
+            Some((id, path)) => import.songs.push(Found { id, path, number: at + 1, shown: entry.shown.clone() }),
             None => import.lost.push(Lost { number: at + 1, shown: entry.shown.clone(), address: entry.place == Place::Address }),
         }
     }
     Ok(import)
+}
+
+/// Reads a playlist file, or each one in a folder.
+fn read_all(path: &Path, reader: &Reader) -> Result<Imports, String> {
+    let named = |file: &Path| plain(&file.file_name().unwrap_or_default().to_string_lossy(), MAX_NOTICE);
+    Ok(files_of(path)?.iter().map(|file| (named(file), read_file(file, reader))).collect())
+}
+
+/// Reads a playlist file to be played and not kept: its songs in the order of the file, as the library shows them or as
+/// their files say, and the page that names those that were not found. Slow, as [`read_file`].
+pub(super) fn open_list(path: &Path, reader: &Reader) -> Result<(OpenedMedia, Option<Sheet>), String> {
+    // The same places are refused as for a song that is opened.
+    check_paths(&[path.to_string_lossy()]).map_err(|why| why.to_string())?;
+    let mut import = read_file(path, reader)?;
+    let ids: Vec<i64> = import.songs.iter().map(|song| song.id).filter(|id| *id > 0).collect::<HashSet<_>>().into_iter().collect();
+    let known: HashMap<i64, TrackRow> = reader.tracks_in_order(&ids)?.into_iter().map(|row| (row.id, row)).collect();
+    // One file may hold several tracks, and may stand in the list more than once.
+    let mut loose: HashMap<String, Vec<TrackRow>> = HashMap::new();
+    let mut tracks = Vec::new();
+    for song in std::mem::take(&mut import.songs) {
+        let rows: Vec<TrackRow> = if song.id > 0 {
+            known.get(&song.id).cloned().into_iter().collect()
+        } else {
+            let read = || open_media::read("launch", &launch_text(&[PathBuf::from(&song.path)])).map(|media| media.tracks).unwrap_or_default();
+            loose.entry(song.path.clone()).or_insert_with(read).clone()
+        };
+        if rows.is_empty() {
+            // The file is there but cannot be read.
+            import.lost.push(Lost { number: song.number, shown: song.shown, address: false });
+        }
+        tracks.extend(rows);
+    }
+    if tracks.is_empty() {
+        return Err(chilpa_i18n::t_args("None of the songs of {} was found", &[&import.name]));
+    }
+    import.lost.sort_by_key(|lost| lost.number);
+    let sheet = import.report();
+    Ok((OpenedMedia { title: import.name, tracks, about: Vec::new() }, sheet))
 }
 
 impl Import {
@@ -168,13 +252,20 @@ impl Import {
             api.delete_playlist(id);
             return Err(chilpa_i18n::t("The playlist was not made"));
         }
-        let (found, total) = (self.songs.len(), self.songs.len() + self.lost.len());
+        let (found, total) = (self.songs.len(), self.total());
         let mut said = crate::lang::tf("Imported {}: {} of {} song found", "Imported {}: {} of {} songs found", total as i64, &[&name, &found.to_string(), &total.to_string()]);
-        let repeats = found.saturating_sub(added);
-        if repeats > 0 {
-            said = format!("{said}; {}", crate::lang::tf("{} repeat was left out", "{} repeats were left out", repeats as i64, &[&repeats.to_string()]));
-        }
+        said.push_str(&left_out(found.saturating_sub(added)));
         Ok((Some(id), said))
+    }
+
+    /// How many songs the file names.
+    fn total(&self) -> usize {
+        self.songs.len() + self.lost.len()
+    }
+
+    /// The page that names the songs that were not found; none when all were.
+    fn report(&self) -> Option<Sheet> {
+        self.lost_title().map(|title| Sheet { title, lines: self.lost_lines(), top: 0, mark: None })
     }
 
     /// The heading of the songs that were not found; nothing when all were.
@@ -195,6 +286,23 @@ impl Import {
     }
 }
 
+/// How many songs of `from` are not in `to`, each counted as often as it stood there.
+fn taken_out(from: &[Song], to: &[Song]) -> usize {
+    let mut left: HashMap<(i64, &str), usize> = HashMap::new();
+    for song in to {
+        *left.entry((song.id, song.path.as_str())).or_default() += 1;
+    }
+    from.iter().filter(|song| left.get_mut(&(song.id, song.path.as_str())).and_then(|n| n.checked_sub(1).map(|less| *n = less)).is_none()).count()
+}
+
+/// What is said of repeats that Chilpa does not take; nothing when there are none.
+fn left_out(repeats: usize) -> String {
+    if repeats == 0 {
+        return String::new();
+    }
+    format!("; {}", crate::lang::tf("{} repeat was left out", "{} repeats were left out", repeats as i64, &[&repeats.to_string()]))
+}
+
 /// The path that was typed for a playlist file. The disk is not asked.
 fn typed_path(typed: &str) -> Result<PathBuf, String> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
@@ -207,8 +315,8 @@ fn typed_path(typed: &str) -> Result<PathBuf, String> {
 }
 
 impl App {
-    /// `:playlist import FILE`.
-    pub(super) fn import_playlist(&mut self, typed: &str) -> Result<(), String> {
+    /// `:playlist import FILE`; `again` is `import!`.
+    pub(super) fn import_playlist(&mut self, typed: &str, again: bool) -> Result<(), String> {
         if self.importing.is_some() {
             return Err(self.api.t("Still reading the last playlist file"));
         }
@@ -218,19 +326,22 @@ impl App {
         let (tell, told) = channel();
         worker.submit_checked(move |reader| {
             let _ = tell.send(match reader {
-                Ok(reader) => read_file(&path, reader),
+                // Each edit can be taken back only until the next playlist is edited, so a folder is not for `import!`.
+                Ok(_) if again && path.is_dir() => Err(chilpa_i18n::t(":playlist import! takes one playlist file, not a folder")),
+                Ok(reader) => read_all(&path, reader),
                 Err(_) => Err(chilpa_i18n::t("The library cannot be read")),
             });
         });
-        self.importing = Some(told);
+        self.importing = Some(Importing { told, again });
         self.notice = self.api.t("Reading the playlist file");
         Ok(())
     }
 
-    /// Makes the playlist of an import that has come back, unless the listener is typing or reads something that lies
+    /// Makes the playlists of an import that has come back, unless the listener is typing or reads something that lies
     /// over the page: it waits until that is done. True when something drawn changed.
     pub(super) fn import_tick(&mut self) -> bool {
-        let Some(told) = &self.importing else { return false };
+        let Some(Importing { told, again }) = &self.importing else { return false };
+        let again = *again;
         if self.busy_typing() || self.page_over() || self.sheet.is_some() || self.menu.is_some() || self.boss.is_some() {
             return false;
         }
@@ -240,17 +351,88 @@ impl App {
             Err(TryRecvError::Disconnected) => Err(self.api.t("The playlist was not made")),
         };
         self.importing = None;
-        match read.and_then(|import| import.keep(&mut self.api).map(|kept| (import, kept))) {
+        let mut imports = match read {
+            Ok(imports) => imports,
+            Err(why) => {
+                self.notice = plain(&why, MAX_NOTICE);
+                return true;
+            }
+        };
+        if imports.len() > 1 {
+            self.keep_all(&imports);
+            return true;
+        }
+        let Some((_, read)) = imports.pop() else { return true };
+        let kept = read.and_then(|import| {
+            let kept = if again { self.bring_up_to_date(&import) } else { import.keep(&mut self.api) };
+            kept.map(|kept| (import, kept))
+        });
+        match kept {
             Ok((import, (id, said))) => {
                 self.refresh_playlists(id);
                 self.notice = plain(&said, MAX_NOTICE);
-                if let Some(title) = import.lost_title() {
-                    self.sheet = Some(Sheet { title, lines: import.lost_lines(), top: 0, mark: None });
-                }
+                self.sheet = import.report().or(self.sheet.take());
             }
             Err(why) => self.notice = plain(&why, MAX_NOTICE),
         }
         true
+    }
+
+    /// Makes the playlists of a folder, and shows what became of each file.
+    fn keep_all(&mut self, imports: &[(String, Result<Import, String>)]) {
+        let (mut made, mut lines) = (0, Vec::new());
+        for (file, read) in imports {
+            let kept = match read {
+                Ok(import) => import.keep(&mut self.api),
+                Err(why) => Err(why.clone()),
+            };
+            made += usize::from(matches!(kept, Ok((Some(_), _))));
+            lines.push((file.clone(), plain(&kept.map_or_else(|why| why, |(_, said)| said), MAX_NOTICE)));
+            if let Ok(import) = read {
+                lines.extend(import.lost_lines());
+            }
+        }
+        self.refresh_playlists(None);
+        let total = imports.len();
+        let title = crate::lang::tf("Made {} playlist from {} playlist files", "Made {} playlists from {} playlist files", made as i64, &[&made.to_string(), &total.to_string()]);
+        self.notice = title.clone();
+        self.sheet = Some(Sheet { title, lines, top: 0, mark: None });
+    }
+
+    /// Gives the local playlist of the import's name the songs of the file, in its order; makes it when there is none.
+    /// Its number and the sentence about it, as [`Import::keep`].
+    fn bring_up_to_date(&mut self, import: &Import) -> Result<(Option<i64>, String), String> {
+        let mut named = self.api.local_playlists().into_iter().filter(|playlist| playlist.name == import.name).map(|playlist| playlist.id);
+        let Some(id) = named.next() else { return import.keep(&mut self.api) };
+        if named.next().is_some() {
+            return Err(chilpa_i18n::t_args("More than one playlist is called {}; rename the others first", &[&import.name]));
+        }
+        if import.songs.is_empty() {
+            return Ok((Some(id), chilpa_i18n::t_args("None of the songs of {} was found, so the playlist stays as it is", &[&import.name])));
+        }
+        // Chilpa does not take a file the library does not have a second time.
+        let mut loose = HashSet::new();
+        let to: Vec<Song> = import.songs.iter().filter(|song| song.id > 0 || loose.insert(&song.path)).map(|song| Song { id: song.id, path: song.path.clone() }).collect();
+        let repeats = import.songs.len() - to.len();
+        let from = self.songs_now(id);
+        if from == to {
+            return Ok((Some(id), chilpa_i18n::t_args("{} is up to date", &[&import.name]) + &left_out(repeats)));
+        }
+        // Each song without a number goes in and out alone, and the window waits for it.
+        let alone = from.iter().chain(&to).filter(|song| song.id <= 0).count();
+        if writes_too_much(alone, from.len().max(to.len())) {
+            return Err(self.api.t("That playlist is too long to be brought up to date; import it as a new one"));
+        }
+        let Some(done) = self.make_change(id, &Change::Replace { from, to }) else { return Err(self.api.t("The playlist could not be changed")) };
+        let gone = if let Change::Replace { from, to } = &done { taken_out(from, to) } else { 0 };
+        self.remember_change(id, done);
+        self.marked = Marks::default();
+        let (found, total) = (import.songs.len(), import.total());
+        let mut said = crate::lang::tf("Brought {} up to date: {} of {} song found", "Brought {} up to date: {} of {} songs found", total as i64, &[&import.name, &found.to_string(), &total.to_string()]);
+        if gone > 0 {
+            said = format!("{said}; {}", crate::lang::tf("{} song was taken out", "{} songs were taken out", gone as i64, &[&gone.to_string()]));
+        }
+        Ok((Some(id), said + &left_out(repeats)))
     }
 
     /// `:playlist export FILE`; `anyway` is `export!`.

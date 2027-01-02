@@ -4,7 +4,7 @@
 //! back, at a place that sounds the same, with a short crossing. So a drum hit is the recorded one, sample by sample.
 use crate::hits::Hits;
 use crate::splice::{gains, sound, unlike};
-use crate::{Error, Result, Speeds, RATES};
+use crate::{Error, Result, Speeds, CHANNELS_MOST, RATES};
 
 /// How far ahead or back the song may go on, in seconds: one period of the lowest bass note of 40 Hz.
 const REACH: f64 = 0.025;
@@ -74,10 +74,10 @@ struct Lengths {
 }
 
 impl Stretch {
-    /// One channel, or two whose samples take turns.
+    /// One channel, or up to [`CHANNELS_MOST`] whose samples take turns.
     pub fn new(rate: u32, channels: usize, speeds: Speeds) -> Result<Stretch> {
         if !RATES.contains(&rate) { return Err(Error::Rate(rate)); }
-        if !(1..=2).contains(&channels) { return Err(Error::Channels(channels)); }
+        if !(1..=CHANNELS_MOST).contains(&channels) { return Err(Error::Channels(channels)); }
         let rate = f64::from(rate);
         let frames = |seconds: f64| (seconds * rate) as usize;
         let hits = Hits::new(rate, channels);

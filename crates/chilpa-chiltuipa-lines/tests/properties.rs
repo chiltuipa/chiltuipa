@@ -32,6 +32,7 @@ fn any_beat() -> impl Strategy<Value = Beat> {
             place,
             certainty,
             place_certainty,
+            stretch_certainty: 0.0,
         })
 }
 

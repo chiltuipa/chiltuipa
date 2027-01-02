@@ -482,18 +482,22 @@ no_garbage "no drawing characters in the swarm line"
 press Escape; albums
 
 section "Outputs page"
-# Last, because it leaves the output of the bench. The devices in the list are only names here: the container
-# has no sound device, so playing on one is the error a person gets when a device is gone.
+# Last, because it leaves the output of the bench. The first row, the system's output, is there on every host and leads to a
+# sound card that does not exist (session.sh), so playing on it is the error a person gets when a device is gone. The rows
+# after it depend on the host: without a sound card the next one writes to a file, and that works.
 press Escape; albums
 command_line "outputs"; record ":outputs"
 said_once "the outputs page title is spoken exactly once" 'Outputs'
 no_garbage "no drawing characters on the outputs page"
 rows_speak "outputs" 2
-press Home; press Down; press Return; record "Enter on an output"
+press Home; press Return; record "Enter on an output"
 spoken "choosing an output is said in words" 'Switching output to|Now using|no output|cannot|could not'
 press Escape; record "leaving the outputs page"
 spoken "leaving the outputs page speaks the row one is on" 'Morning Field'
-albums; press Return; press Return; settle 3 20; collect; record "playing on a device that is not there"
+albums; press Return; press Return
+# The other ways to the system's sound are tried first, so the error can take some seconds.
+for _ in $(seq 30); do grep -qi 'the device is gone' <<<"$SAID_FLAT" && break; sleep 1; collect; done
+settle 3 20; collect; record "playing on a device that is not there"
 spoken "an output that fails is an error in words" 'the device is gone'
 not_spoken "and not a code" 'os error|ENOENT|errno'
 

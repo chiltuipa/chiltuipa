@@ -67,6 +67,7 @@ So one model by itself is no proof: each of them lost a whole line once where it
 - **Whether a sentence is whole is known only as well as the recogniser sets its full stops.** On songs that has not been measured, and lyrics often have none. One that is set wrongly is enough to fail, so a failed line is a reason to listen. Also, the song as a whole is followed and not its voice: when the band plays on and only the voice is taken away within a sentence, or a line is borrowed from another place of the song, `sentence` does not see it.
 - **`speed` is stricter than the plan with a voice.** The plan allows 10 % when only drums or a voice are carried over. Chords under a loud voice are not told apart well enough, so a voice always gets the 5 % limit, also when it is alone. What else is there is asked of the record: drums taken out of a full song are judged like the full song. A deep bass with drums and nothing else can count as only drums.
 - `notes` reads the notes from the records. A change that shifts the pitch together with the speed can rub without being told.
+- `drums` can be about 25 ms too high where the new song is still soft under the old one: two made-up songs whose hits fell together exactly were measured at up to 21 ms in a blend that lets the new one in at 0.4. The limit of 40 ms has room for that, the aim of 15 ms has not.
 - In calm music without drums there are stretches in which the speed cannot be measured; there it is not checked.
 - A song that was changed much (another pitch, strong effects) may not be found. Then there is no verdict.
 
@@ -76,6 +77,8 @@ So one model by itself is no proof: each of them lost a whole line once where it
 - `tests/pairs.rs`: 40 pairs of made-up songs (same tempo, 5 % apart, half and double, no beat, live drummer, fade, long last chord, quiet singer), each with a plain crossfade of 10 s and with the crossfade of `chilpa-chiltuipa-mixer`; the 20 pairs with the same, nearly the same, half or double tempo also beat on beat with `chilpa-chiltuipa-tempo`. The CI runs them for each pull request that touches this crate or the mixer. The figures:
 
       cargo test -p chilpa-chiltuipa-dj-judge --test pairs -- --nocapture
+
+- `tests/kinds.rs`: a bass handover, a long blend with live drummers, a change to half or double tempo and a song that climbs to the next tempo, three pairs each, written as a mix sheet and rendered from it by `chilpa-chiltuipa-dj-stream`. All checks but `notes` have to pass. That every drum hit is within 15 ms is measured apart, sample by sample.
 
 There is no recording among them: drums, bass, chords and voices are calculated by `tests/common/mod.rs`. A new way to change songs becomes another candidate in `tests/pairs.rs`.
 

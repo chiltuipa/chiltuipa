@@ -139,6 +139,7 @@ pub fn steady_beats(duration: f64, bpm: f64, certainty: f64) -> Vec<Beat> {
             place: (k % 4 + 1) as u8,
             certainty,
             place_certainty: certainty * 0.9,
+            stretch_certainty: 0.0,
         });
         k += 1;
     }

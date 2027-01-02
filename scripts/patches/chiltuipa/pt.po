@@ -73,6 +73,9 @@ msgstr "--swarm espera palavras, não arquivos: passe as palavras em um bloco s�
 msgid "0 to 5 stars, Esc cancels"
 msgstr "0 a 5 estrelas, Esc cancela"
 
+msgid ":playlist import! takes one playlist file, not a folder"
+msgstr ":playlist import! aceita um único arquivo de lista, não uma pasta"
+
 msgid ":q closes the window, chiltuipa keeps running in the background. :qa ends it."
 msgstr ":q fecha a janela, chiltuipa continua rodando em segundo plano. :qa o encerra."
 
@@ -261,6 +264,11 @@ msgid "Both artists are on your playlist {}"
 msgid_plural "Both artists are on your playlist {}"
 msgstr[0] "Os dois artistas estão na sua playlist {}"
 msgstr[1] "Os dois artistas estão na sua playlist {}"
+
+msgid "Brought {} up to date: {} of {} song found"
+msgid_plural "Brought {} up to date: {} of {} songs found"
+msgstr[0] "{} atualizada: {} de {} música encontrada"
+msgstr[1] "{} atualizada: {} de {} músicas encontradas"
 
 msgid "Building Discover from your library"
 msgstr "Criando Descobrir a partir da sua biblioteca"
@@ -609,11 +617,16 @@ msgid_plural "Made the smart playlist \"{}\" with {} songs."
 msgstr[0] "Lista inteligente “{}” criada com {} faixa."
 msgstr[1] "Lista inteligente “{}” criada com {} faixas."
 
+msgid "Made {} playlist from {} playlist files"
+msgid_plural "Made {} playlists from {} playlist files"
+msgstr[0] "{} lista criada a partir de {} arquivos de lista"
+msgstr[1] "{} listas criadas a partir de {} arquivos de lista"
+
 msgid "Make a playlist"
 msgstr "Criar uma playlist"
 
-msgid "Make a playlist from a playlist file (.m3u, .m3u8), and say which songs were not found"
-msgstr "Criar uma lista de reprodução a partir de um arquivo de lista (.m3u, .m3u8) e dizer que músicas não foram encontradas"
+msgid "Make a playlist from a playlist file (.m3u, .m3u8) or from each one in a folder, and say which songs were not found; import! brings the playlist of that name up to date"
+msgstr "Criar uma lista a partir de um arquivo de lista (.m3u, .m3u8) ou de cada um de uma pasta, e dizer quais músicas não foram encontradas; import! atualiza a lista com esse nome"
 
 msgid "Make a playlist named {}"
 msgid_plural "Make a playlist named {}"
@@ -676,6 +689,9 @@ msgstr "Mais de {}"
 
 msgid "More than one match for \"{}\": {}."
 msgstr "Mais de um resultado para \"{}\": {}."
+
+msgid "More than one playlist is called {}; rename the others first"
+msgstr "Mais de uma lista se chama {}; renomeie as outras primeiro"
 
 msgid "More than one playlist is named {}; rename one first"
 msgstr "Mais de uma lista se chama {}; renomeie uma primeiro"
@@ -780,8 +796,14 @@ msgstr "Nenhuma estação corresponde à busca."
 msgid "No stations to switch to."
 msgstr "Não há estações para alternar."
 
+msgid "None of the songs of {} was found"
+msgstr "Nenhuma das músicas de {} foi encontrada"
+
 msgid "None of the songs of {} was found, so no playlist was made"
 msgstr "Nenhuma das músicas de {} foi encontrada, por isso não foi criada nenhuma lista de reprodução"
+
+msgid "None of the songs of {} was found, so the playlist stays as it is"
+msgstr "Nenhuma das músicas de {} foi encontrada, então a lista fica como está"
 
 msgid "Not a favorite"
 msgstr "Não é favorita"
@@ -1051,8 +1073,8 @@ msgstr "Tocar uma estação (http, https, .m3u, .pls), abrir as salvas ou buscar
 msgid "Play a song to edit what comes next"
 msgstr "Toque uma música para editar o que vem depois"
 
-msgid "Play files or a folder without adding them to the library, or open a music link"
-msgstr "Tocar arquivos ou uma pasta sem adicioná-los à biblioteca, ou abrir um link de música"
+msgid "Play files, a folder or a playlist file without adding them to the library, or open a music link"
+msgstr "Reproduzir arquivos, uma pasta ou um arquivo de lista sem adicioná-los à biblioteca, ou abrir um link de música"
 
 msgid "Play the first-start animation again, or a named older one"
 msgstr "Repetir a animação do primeiro início, ou uma anterior pelo nome"
@@ -1625,6 +1647,12 @@ msgstr "Retirado: {}. B nele bloqueia de novo"
 msgid "That file is there already; :playlist export! FILE writes over it"
 msgstr "Esse arquivo já existe; :playlist export! ARQUIVO o substitui"
 
+msgid "That folder holds no .m3u or .m3u8 file"
+msgstr "Essa pasta não tem nenhum arquivo .m3u ou .m3u8"
+
+msgid "That folder holds too many playlist files; import them in parts"
+msgstr "Essa pasta tem arquivos de lista demais; importe-os em partes"
+
 msgid "That is a music folder of the library; :playlist export! FILE writes there"
 msgstr "Essa é uma pasta de música da biblioteca; :playlist export! ARQUIVO escreve lá mesmo assim"
 
@@ -1657,6 +1685,9 @@ msgstr "Essa playlist ainda não é alterada daqui"
 
 msgid "That playlist is read only"
 msgstr "Essa playlist é somente leitura"
+
+msgid "That playlist is too long to be brought up to date; import it as a new one"
+msgstr "Essa lista é longa demais para ser atualizada; importe-a como uma nova"
 
 msgid "That playlist name is too long"
 msgstr "O nome dessa playlist é longo demais"
@@ -2578,6 +2609,9 @@ msgstr "{} está bloqueado: desfazer: pressione a mesma tecla de novo"
 msgid "{} is not blocked now. Block it again: the same key"
 msgstr "{} não está mais bloqueado. Para bloquear de novo: a mesma tecla"
 
+msgid "{} is up to date"
+msgstr "{} está em dia"
+
 msgid "{} menu"
 msgid_plural "{} menu"
 msgstr[0] "menu {}"
@@ -2658,6 +2692,11 @@ msgid "{} song was not found"
 msgid_plural "{} songs were not found"
 msgstr[0] "{} música não foi encontrada"
 msgstr[1] "{} músicas não foram encontradas"
+
+msgid "{} song was taken out"
+msgid_plural "{} songs were taken out"
+msgstr[0] "{} música foi retirada"
+msgstr[1] "{} músicas foram retiradas"
 
 msgid "{} takes no arguments."
 msgstr "{} não aceita argumentos."

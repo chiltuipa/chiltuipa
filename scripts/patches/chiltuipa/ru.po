@@ -73,6 +73,9 @@ msgstr "--swarm принимает слова, а не файлы: переда�
 msgid "0 to 5 stars, Esc cancels"
 msgstr "От 0 до 5 звёзд, Esc — отмена"
 
+msgid ":playlist import! takes one playlist file, not a folder"
+msgstr ":playlist import! принимает один файл плейлиста, а не папку"
+
 msgid ":q closes the window, chiltuipa keeps running in the background. :qa ends it."
 msgstr ":q закрывает окно, chiltuipa продолжает работать в фоне. :qa завершает его."
 
@@ -273,6 +276,12 @@ msgid_plural "Both artists are on your playlist {}"
 msgstr[0] "Оба исполнителя есть в вашем плейлисте {}"
 msgstr[1] "Оба исполнителя есть в вашем плейлисте {}"
 msgstr[2] "Оба исполнителя есть в вашем плейлисте {}"
+
+msgid "Brought {} up to date: {} of {} song found"
+msgid_plural "Brought {} up to date: {} of {} songs found"
+msgstr[0] "{} обновлён: найдено {} из {} песни"
+msgstr[1] "{} обновлён: найдено {} из {} песен"
+msgstr[2] "{} обновлён: найдено {} из {} песен"
 
 msgid "Building Discover from your library"
 msgstr "Создаём «Обзор» из вашей библиотеки"
@@ -637,11 +646,17 @@ msgstr[0] "Создан умный плейлист «{}» с {} треком."
 msgstr[1] "Создан умный плейлист «{}» с {} треками."
 msgstr[2] "Создан умный плейлист «{}» с {} треками."
 
+msgid "Made {} playlist from {} playlist files"
+msgid_plural "Made {} playlists from {} playlist files"
+msgstr[0] "Создан {} плейлист из файлов плейлистов (всего {})"
+msgstr[1] "Создано {} плейлиста из файлов плейлистов (всего {})"
+msgstr[2] "Создано {} плейлистов из файлов плейлистов (всего {})"
+
 msgid "Make a playlist"
 msgstr "Создать плейлист"
 
-msgid "Make a playlist from a playlist file (.m3u, .m3u8), and say which songs were not found"
-msgstr "Создать плейлист из файла плейлиста (.m3u, .m3u8) и сообщить, какие песни не найдены"
+msgid "Make a playlist from a playlist file (.m3u, .m3u8) or from each one in a folder, and say which songs were not found; import! brings the playlist of that name up to date"
+msgstr "Создать плейлист из файла плейлиста (.m3u, .m3u8) или из каждого такого файла в папке и сообщить, какие песни не найдены; import! обновляет плейлист с этим именем"
 
 msgid "Make a playlist named {}"
 msgid_plural "Make a playlist named {}"
@@ -705,6 +720,9 @@ msgstr "Ещё от {}"
 
 msgid "More than one match for \"{}\": {}."
 msgstr "Несколько совпадений для «{}»: {}."
+
+msgid "More than one playlist is called {}; rename the others first"
+msgstr "Плейлистов с именем {} несколько; сначала переименуйте остальные"
 
 msgid "More than one playlist is named {}; rename one first"
 msgstr "Несколько плейлистов называются {}; сначала переименуйте один из них"
@@ -811,8 +829,14 @@ msgstr "По этому запросу станций не найдено."
 msgid "No stations to switch to."
 msgstr "Нет станций для переключения."
 
+msgid "None of the songs of {} was found"
+msgstr "Ни одна из песен {} не найдена"
+
 msgid "None of the songs of {} was found, so no playlist was made"
 msgstr "Ни одна из песен {} не найдена, поэтому плейлист не создан"
+
+msgid "None of the songs of {} was found, so the playlist stays as it is"
+msgstr "Ни одна из песен {} не найдена, поэтому плейлист остаётся как есть"
 
 msgid "Not a favorite"
 msgstr "Не в избранном"
@@ -1093,8 +1117,8 @@ msgstr "Включить радиостанцию (http, https, .m3u, .pls), о�
 msgid "Play a song to edit what comes next"
 msgstr "Включите песню, чтобы изменить, что будет дальше"
 
-msgid "Play files or a folder without adding them to the library, or open a music link"
-msgstr "Играть файлы или папку, не добавляя в библиотеку, или открыть ссылку на музыку"
+msgid "Play files, a folder or a playlist file without adding them to the library, or open a music link"
+msgstr "Воспроизвести файлы, папку или файл плейлиста, не добавляя их в библиотеку, или открыть музыкальную ссылку"
 
 msgid "Play the first-start animation again, or a named older one"
 msgstr "Повторить анимацию первого запуска или более старую по названию"
@@ -1696,6 +1720,12 @@ msgstr "Убрано из списка: {}. B заблокирует снова"
 msgid "That file is there already; :playlist export! FILE writes over it"
 msgstr "Этот файл уже есть; :playlist export! ФАЙЛ перезапишет его"
 
+msgid "That folder holds no .m3u or .m3u8 file"
+msgstr "В этой папке нет файлов .m3u или .m3u8"
+
+msgid "That folder holds too many playlist files; import them in parts"
+msgstr "В этой папке слишком много файлов плейлистов; импортируйте их по частям"
+
 msgid "That is a music folder of the library; :playlist export! FILE writes there"
 msgstr "Это папка с музыкой из библиотеки; :playlist export! ФАЙЛ всё равно запишет туда"
 
@@ -1728,6 +1758,9 @@ msgstr "Этот плейлист пока нельзя изменить отс�
 
 msgid "That playlist is read only"
 msgstr "Этот плейлист только для чтения"
+
+msgid "That playlist is too long to be brought up to date; import it as a new one"
+msgstr "Этот плейлист слишком длинный, чтобы его обновить; импортируйте его как новый"
 
 msgid "That playlist name is too long"
 msgstr "Название плейлиста слишком длинное"
@@ -2677,6 +2710,9 @@ msgstr "{}: заблокировано. Отменить: та же клавиш
 msgid "{} is not blocked now. Block it again: the same key"
 msgstr "{}: больше не заблокировано. Снова заблокировать: та же клавиша"
 
+msgid "{} is up to date"
+msgstr "{} уже обновлён"
+
 msgid "{} menu"
 msgid_plural "{} menu"
 msgstr[0] "меню: {}"
@@ -2772,6 +2808,12 @@ msgid_plural "{} songs were not found"
 msgstr[0] "{} песня не найдена"
 msgstr[1] "{} песни не найдены"
 msgstr[2] "{} песен не найдено"
+
+msgid "{} song was taken out"
+msgid_plural "{} songs were taken out"
+msgstr[0] "Убрана {} песня"
+msgstr[1] "Убраны {} песни"
+msgstr[2] "Убрано {} песен"
 
 msgid "{} takes no arguments."
 msgstr "{} не принимает аргументов."
