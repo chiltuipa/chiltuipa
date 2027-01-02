@@ -126,3 +126,31 @@ fn whatever_the_network_says_the_answer_is_well_formed() {
     }
     assert_eq!(model.look(&[0.0], 7_999, 0.0), Err(Error::Rate(7_999)));
 }
+
+#[test]
+fn thread_count_gives_bit_for_bit_identical_answer() {
+    let model = Model::unchecked(&file()).unwrap();
+    // 10.0 s gives 501 moments (513 with edges, i.e. 4 * 128 + 1), leaving a 1-row attention block.
+    // 32.0 s gives 1601 moments, crossing the 30 s piece boundary in Model::listen.
+    for seconds in [10.0, 12.0, 32.0] {
+        let (song, _) = Song { seconds, ..Song::default() }.play();
+        let one = model.look_with_threads(&song, RATE, 0.0, 1).unwrap();
+        let one_alone = chilpa_chiltuipa_beats::look_with_threads(&song, RATE, 0.0, 1).unwrap();
+        assert_eq!(one_alone, chilpa_chiltuipa_beats::look(&song, RATE, 0.0).unwrap(), "seconds={seconds}");
+        assert_eq!(one, model.look(&song, RATE, 0.0).unwrap(), "seconds={seconds}");
+        for threads in [2, 3, 4] {
+            assert_eq!(model.look_with_threads(&song, RATE, 0.0, threads).unwrap(), one, "seconds={seconds} model threads={threads}");
+            assert_eq!(chilpa_chiltuipa_beats::look_with_threads(&song, RATE, 0.0, threads).unwrap(), one_alone, "seconds={seconds} alone threads={threads}");
+        }
+    }
+    // Compare raw network outputs directly so later rounding cannot hide a 1-ULP difference.
+    for (seconds, want_moments) in [(10usize, 501usize), (32, 1601)] {
+        let wave_s = wave(22_050 * seconds);
+        let raw_one: Vec<(u64, u64)> = model.raw_with_threads(&wave_s, 1).unwrap().into_iter().map(|(b, f)| (b.to_bits(), f.to_bits())).collect();
+        assert_eq!(raw_one.len(), want_moments, "seconds={seconds}");
+        for threads in [2, 3, 4] {
+            let raw_t: Vec<(u64, u64)> = model.raw_with_threads(&wave_s, threads).unwrap().into_iter().map(|(b, f)| (b.to_bits(), f.to_bits())).collect();
+            assert_eq!(raw_t, raw_one, "raw {seconds}.0s threads={threads}");
+        }
+    }
+}
