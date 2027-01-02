@@ -743,7 +743,7 @@ fn row_text(cells: &Buffer, y: u16) -> String {
 }
 
 /// `text` over at most `most` lines of `width` cells, cut at spaces; what has no room ends in "…".
-fn wrap(text: &str, width: usize, most: usize) -> Vec<String> {
+pub(crate) fn wrap(text: &str, width: usize, most: usize) -> Vec<String> {
     let mut lines = vec![String::new()];
     for word in text.split_whitespace() {
         let line = lines.last_mut().expect("one line at least");

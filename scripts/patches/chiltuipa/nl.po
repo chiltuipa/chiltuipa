@@ -13,6 +13,123 @@ msgstr " Radio Browser ({}) · {}"
 msgid " Search asks Radio Browser ({}) only when you press Enter."
 msgstr " Zoeken vraagt Radio Browser ({}) pas iets als je op Enter drukt."
 
+msgid "A line or a phrase ends there, and the next song starts strongly."
+msgstr "Daar eindigt een regel of frase, en het volgende nummer begint krachtig."
+
+msgid "Change at {}, in {}: {}"
+msgstr "Overgang op {}, over {}: {}"
+
+msgid "Change at {}: {}"
+msgstr "Overgang op {}: {}"
+
+msgid "Change to the next song now"
+msgstr "Nu naar het volgende nummer overgaan"
+
+msgid "DJ mode is off. :dj switches it on."
+msgstr "De DJ-modus staat uit. :dj zet hem aan."
+
+msgid "DJ mode: mix the songs into each other, and open the page that says what comes; change now, later or in another way, or leave the next song out"
+msgstr "DJ-modus: de nummers in elkaar mixen en de pagina openen die zegt wat er komt; nu, later of anders overgaan, of het volgende nummer weglaten"
+
+msgid "It is too late for that: the next change is set already."
+msgstr "Daar is het te laat voor: de volgende overgang ligt al vast."
+
+msgid "Leave the next song out of the queue"
+msgstr "Het volgende nummer uit de wachtrij halen"
+
+msgid "Left out of the queue: {}"
+msgstr "Uit de wachtrij gehaald: {}"
+
+msgid "Let the change come later"
+msgstr "De overgang later laten komen"
+
+msgid "Looking for a later place."
+msgstr "Er wordt een latere plek gezocht."
+
+msgid "Looking for another kind of change."
+msgstr "Er wordt een ander soort overgang gezocht."
+
+msgid "Next: {}"
+msgstr "Hierna: {}"
+
+msgid "No other kind of change fits these two songs."
+msgstr "Er past geen ander soort overgang bij deze twee nummers."
+
+msgid "Nothing better fits these two songs."
+msgstr "Er past niets beters bij deze twee nummers."
+
+msgid "Nothing is planned. There may be no next song, or one that cannot be mixed."
+msgstr "Er is niets gepland. Misschien is er geen volgend nummer, of is het niet te mixen."
+
+msgid "Playing: {}"
+msgstr "Nu speelt: {}"
+
+msgid "Switch DJ mode on and open its page: what comes next, when and why"
+msgstr "De DJ-modus aanzetten en zijn pagina openen: wat er komt, wanneer en waarom"
+
+msgid "Switch DJ mode on or off"
+msgstr "De DJ-modus aan- of uitzetten"
+
+msgid "Take another kind of change"
+msgstr "Een ander soort overgang nemen"
+
+msgid "The change cannot come later: the song ends there."
+msgstr "De overgang kan niet later komen: daar eindigt het nummer."
+
+msgid "The change comes in a few seconds."
+msgstr "De overgang komt over een paar seconden."
+
+msgid "The ending of this song is played out first."
+msgstr "Het einde van dit nummer wordt eerst uitgespeeld."
+
+msgid "The music stops after this song, so no change comes."
+msgstr "De muziek stopt na dit nummer, dus er komt geen overgang."
+
+msgid "The next song begins almost bare, and the notes fit."
+msgstr "Het volgende nummer begint bijna kaal, en de tonen passen."
+
+msgid "The next song follows at the end of this one. Here it can only come now."
+msgstr "Het volgende nummer volgt aan het einde van dit nummer. Hier kan het alleen nu komen."
+
+msgid "The next song is being prepared."
+msgstr "Het volgende nummer wordt voorbereid."
+
+msgid "The next song is still being prepared. Try again in a moment."
+msgstr "Het volgende nummer wordt nog voorbereid. Probeer het zo nog eens."
+
+msgid "The tempos and the notes fit, and no two voices meet."
+msgstr "Het tempo en de tonen passen, en er klinken geen twee stemmen samen."
+
+msgid "The tempos are too far apart to play together."
+msgstr "De tempo's liggen te ver uit elkaar om samen te spelen."
+
+msgid "There is no next song in the queue."
+msgstr "Er staat geen volgend nummer in de wachtrij."
+
+msgid "These songs follow each other on the album."
+msgstr "Deze nummers volgen elkaar op het album."
+
+msgid "These two songs cannot be mixed. The next one follows at the end of this one."
+msgstr "Deze twee nummers zijn niet te mixen. Het volgende volgt aan het einde van dit nummer."
+
+msgid "This song ends on a hit or a long chord."
+msgstr "Dit nummer eindigt op een slag of een lang akkoord."
+
+msgid "This song fades out by itself."
+msgstr "Dit nummer sterft vanzelf weg."
+
+msgid "Too little is known for sure about these two songs."
+msgstr "Over deze twee nummers is te weinig zeker bekend."
+
+msgid "Use :dj, or :dj with on, off, now, later, other or skip"
+msgstr "Gebruik :dj, of :dj met on, off, now, later, other of skip"
+
+msgid "Why: {}"
+msgstr "Waarom: {}"
+
+msgid "You asked for it."
+msgstr "Je hebt erom gevraagd."
+
 msgid "\"{}\" could not be removed now; another removal may be under way."
 msgstr "“{}” kon nu niet worden verwijderd; misschien loopt er al een andere verwijdering."
 
@@ -2169,9 +2286,6 @@ msgstr "Gebruik :block genre NAME of :unblock genre NAME; B blokkeert een arties
 msgid "Use :discover on, :discover off or :discover again"
 msgstr "Gebruik :discover on, :discover off of :discover again"
 
-msgid "Use :dj, :dj on or :dj off"
-msgstr "Gebruik :dj, :dj on of :dj off"
-
 msgid "Use :enter play or :enter open"
 msgstr "Gebruik :enter play of :enter open"
 
@@ -2255,6 +2369,12 @@ msgstr[1] "Door jou gewaardeerd met {} van 5"
 msgid "Your music server could not be read on in the background. The reading starts over next time."
 msgstr "Je muziekserver kon niet op de achtergrond verder worden gelezen. Het lezen begint de volgende keer opnieuw."
 
+msgid "a clean cut on the beat"
+msgstr "een strakke overgang op de tel"
+
+msgid "a short fade"
+msgstr "een korte fade"
+
 msgid "album"
 msgstr "album"
 
@@ -2285,6 +2405,15 @@ msgstr "geblokkeerde artiesten lieten de rest weg"
 
 msgid "blocked, list off"
 msgstr "geblokkeerd, lijst uit"
+
+msgid "both songs play together and the bass changes over once"
+msgstr "beide nummers spelen samen en de bas wisselt één keer"
+
+msgid "both songs play together for a while"
+msgstr "beide nummers spelen een tijdje samen"
+
+msgid "both songs play together, one twice as fast as the other"
+msgstr "beide nummers spelen samen, het ene twee keer zo snel als het andere"
 
 msgid "by {}"
 msgid_plural "by {}"
@@ -2525,6 +2654,9 @@ msgstr "swarm-woorden moeten tekst zijn."
 msgid "takes only tracks of its own source"
 msgstr "neemt alleen nummers uit zijn eigen bron aan"
 
+msgid "the last beat echoes and the next song drops in"
+msgstr "de laatste tel echoot en het volgende nummer valt in"
+
 msgid "the library has no more fitting music"
 msgstr "de bibliotheek heeft geen passende muziek meer"
 
@@ -2541,6 +2673,12 @@ msgstr[1] "de bibliotheek heeft maar {} nummers"
 msgid "the limit for each artist and album left out more songs that fit"
 msgstr "de limiet per artiest en album hield meer passende nummers buiten de lijst"
 
+msgid "the next song follows at the end of this one"
+msgstr "het volgende nummer volgt aan het einde van dit nummer"
+
+msgid "the next song starts on the last hit"
+msgstr "het volgende nummer begint op de laatste slag"
+
 msgid "the player never upgrades the library; run `chiltuipa --upgrade-library`"
 msgstr "de speler werkt de bibliotheek nooit bij; voer `chiltuipa --upgrade-library` uit"
 
@@ -2549,6 +2687,9 @@ msgstr "eigen volgorde van de afspeellijst"
 
 msgid "the song has no genre tag, and a tag would bring in more"
 msgstr "het nummer heeft geen genretag, en met een tag komen er meer bij"
+
+msgid "the songs follow each other as on the record"
+msgstr "de nummers volgen elkaar zoals op de plaat"
 
 msgid "there is no private folder for its log"
 msgstr "er is geen privémap voor zijn logboek"
@@ -2826,6 +2967,9 @@ msgstr "↑↓ bewegen · Enter afspelen · Spatie stop/start · a spelende bewa
 
 msgid "↑↓ move · Enter play · a save · s search again · Esc back"
 msgstr "↑↓ bewegen · Enter afspelen · a bewaren · s opnieuw zoeken · Esc terug"
+
+msgid "↑↓ move · o on or off · c change now · w later · a another kind · x leave out · Esc close"
+msgstr "↑↓ bewegen · o aan of uit · c nu overgaan · w later · a ander soort · x weglaten · Esc sluiten"
 
 msgid "↑↓ move · ←→ list · u take off · C clear · s on or off · Esc close"
 msgstr "↑↓ bewegen · ←→ lijst · u weghalen · C wissen · s aan/uit · Esc sluiten"

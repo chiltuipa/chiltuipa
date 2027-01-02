@@ -31,7 +31,7 @@ impl App {
     /// says, in place of "Command line".
     fn with_menu_hint(&mut self, said: String) -> String {
         let over = self.immersive || self.menu.is_some() || self.sheet.is_some() || self.picker.is_some() || self.confirm.is_some()
-            || self.outputs.is_some() || self.settings.is_some() || self.plugins.is_some() || self.servers_page.is_some() || self.folders.is_some() || self.blocklist.is_some() || self.radio_page.is_some();
+            || self.outputs.is_some() || self.settings.is_some() || self.plugins.is_some() || self.servers_page.is_some() || self.folders.is_some() || self.blocklist.is_some() || self.radio_page.is_some() || self.dj_page.is_some();
         if over || !said.contains(" · ? keys") || !self.row_has_menu() {
             return said;
         }
@@ -219,6 +219,13 @@ impl App {
             ("s, /".into(), chilpa_i18n::t("Search stations in Radio Browser")),
             ("Space".into(), chilpa_i18n::t("Stop or restart the active radio station")),
             ("↑↓, j/k".into(), chilpa_i18n::t("In cover view: next or previous station (connects after half a second)")),
+            (String::new(), chilpa_i18n::t("DJ mode")),
+            (":dj".into(), chilpa_i18n::t("Switch DJ mode on and open its page: what comes next, when and why")),
+            ("o".into(), chilpa_i18n::t("Switch DJ mode on or off")),
+            ("c".into(), chilpa_i18n::t("Change to the next song now")),
+            ("w".into(), chilpa_i18n::t("Let the change come later")),
+            ("a".into(), chilpa_i18n::t("Take another kind of change")),
+            ("x".into(), chilpa_i18n::t("Leave the next song out of the queue")),
             (String::new(), chilpa_i18n::t("Closing")),
         ]);
         if crate::player::AVAILABLE && !self.config.quit_stops_music {

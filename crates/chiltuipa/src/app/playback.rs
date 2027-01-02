@@ -270,8 +270,8 @@ impl App {
             self.notice = why;
             return;
         }
-        if action == "next" {
-            self.dj.before_next(&mut self.api);
+        if action == "next" && self.dj.before_next(&mut self.api) {
+            return;
         }
         self.api.listen_command(action, target, text);
         // The queue that was emptied may be another one than the station's.
@@ -340,8 +340,7 @@ impl App {
             }
             return;
         }
-        let second = self.dj.second(self.api.now_playing().index, seconds).unwrap_or(seconds);
-        self.api.seek(second);
+        self.dj.seek(&mut self.api, seconds);
     }
 
     pub fn next(&mut self) {
@@ -353,8 +352,9 @@ impl App {
             }
             return;
         }
-        self.dj.before_next(&mut self.api);
-        self.api.next_track();
+        if !self.dj.before_next(&mut self.api) {
+            self.api.next_track();
+        }
     }
 
     pub fn previous(&mut self) {
@@ -367,9 +367,9 @@ impl App {
             return;
         }
         let (device, exact) = self.api.chosen_output();
-        let played = self.api.now_playing().index;
+        let pressed = self.dj.before_back(&self.api);
         self.api.back_pressed(&device, exact);
-        self.dj.after_back(&mut self.api, played);
+        self.dj.after_back(&mut self.api, pressed);
     }
 
     pub fn set_shuffle(&mut self, on: bool) {

@@ -555,7 +555,7 @@ fn five_thousand_entries_with_three_long_texts_arrive_as_changes_and_as_a_snapsh
 
 #[test]
 fn server_setup_with_most_and_longest_escaped_choices_fits_one_frame() {
-    use chilpa_chiltuipa_remote::state::{ServerSetup, Sound, MAX_SETUP_CHOICES, MAX_TEXT};
+    use chilpa_chiltuipa_remote::state::{DjState, ServerSetup, Sound, MAX_SETUP_CHOICES, MAX_TEXT};
     use chilpa_chiltuipa_remote::{decode_message, encode_frame, Message};
 
     // Miri interprets every step: fewer and shorter texts there. That the longest fit is for the ordinary run.
@@ -581,6 +581,7 @@ fn server_setup_with_most_and_longest_escaped_choices_fits_one_frame() {
         station: escaped.clone().into(),
         station_name: escaped.clone().into(),
         station_said: escaped.clone().into(),
+        dj: Box::new(DjState { on: true, preparing: true, title: escaped.clone(), artist: escaped.clone(), how: escaped.clone(), why: escaped.clone(), at_ms: Some(u64::MAX) }),
         ..Sound::default()
     };
     let mut choices = Vec::with_capacity(most + 1);

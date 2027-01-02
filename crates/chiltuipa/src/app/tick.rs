@@ -252,6 +252,7 @@ impl App {
         }
         changed |= self.ban_tick(library_changed);
         changed |= self.blacklist_follow(library_changed);
+        changed |= self.dj_page_tick();
         if self.api.artwork_rev() != self.art_revision {
             self.art_revision = self.api.artwork_rev();
             self.artist_pictures.artwork_changed(self.art_revision);

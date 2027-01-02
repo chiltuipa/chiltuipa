@@ -1,0 +1,2 @@
+type: Added
+The page of DJ mode: `:dj` turns it on and opens a page that says what plays, what comes next, when the change comes and why. On it `c` changes now, `w` later, `a` in another way, `x` leaves the next song out and `o` turns DJ mode on or off; `:dj now`, `:dj later`, `:dj other` and `:dj skip` do the same. `:dj` does not turn DJ mode off any more, `:dj off` does. The back key in the rest of a mixed song goes to the start of that song ([#519](https://github.com/chiltuipa/chiltuipa/issues/519)).

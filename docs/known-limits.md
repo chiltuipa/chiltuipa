@@ -35,7 +35,8 @@ What chiltuipa 0.5.1 cannot do or has not been tested on. Each line links the op
 - "Recently played" on Home and the play counts do not know a mixed song as the one of your library: it is written down by its title, artist and album only. Lyrics are not shown for it.
 - When you ban an artist while the change out of one of their songs is already under way, that change goes on to its end.
 - It is off on network speakers and while one song is repeated. While it plays, shuffle cannot be changed and the queue cannot be saved as a playlist.
-- In a window of the background player nothing but the line about the sound says that DJ mode is on.
+- A change that you ask for now (`c`) leaves the song that plays as the key for the next song does: there can be a very short dropout, and the change can sit a little beside the beat. All other changes follow without a gap.
+- Before the first change of a set the next song can only come now or at the end of the song that plays, not later or in another way.
 - The changes were tested with made-up music. Nobody has judged a whole evening of it by ear yet.
 
 ## Screen readers

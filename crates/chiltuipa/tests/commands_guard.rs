@@ -32,6 +32,7 @@ fn page_is_open(app: &App, name: &str) -> bool {
         "folders" => app.active_full_page() == Some(FullPage::Folders),
         "blacklist" => app.active_full_page() == Some(FullPage::Blacklist),
         "radio" => app.active_full_page() == Some(FullPage::Radio),
+        "dj" => app.active_full_page() == Some(FullPage::Dj),
         "lyrics" => app.sheet.is_some(),
         "playlists" => app.tabs.current().screen == Screen::PlaylistManager,
         "home" => app.tabs.current().screen == Screen::Home,
@@ -50,6 +51,7 @@ fn full_page_name(page: FullPage) -> &'static str {
         FullPage::Folders => "folders",
         FullPage::Blacklist => "blacklist",
         FullPage::Radio => "radio",
+        FullPage::Dj => "dj",
     }
 }
 

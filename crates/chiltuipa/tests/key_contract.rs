@@ -59,6 +59,7 @@ fn open_page(app: &mut App, page: FullPage) {
             }
             app.open_radio();
         }
+        FullPage::Dj => app.open_dj(),
     }
     settle(app, 100, 24);
 }
@@ -72,6 +73,7 @@ fn page_name(page: FullPage) -> &'static str {
         FullPage::Folders => "Folders",
         FullPage::Blacklist => "Blacklist",
         FullPage::Radio => "Radio",
+        FullPage::Dj => "DJ mode",
     }
 }
 
@@ -266,7 +268,7 @@ fn every_contract_action_times_every_keymap(page: FullPage) {
 }
 
 // A new page needs a test of its own here.
-const _: () = assert!(ALL_PAGES.len() == 7);
+const _: () = assert!(ALL_PAGES.len() == 8);
 
 #[test]
 fn every_contract_action_works_on_the_settings_page() {
@@ -304,6 +306,11 @@ fn every_contract_action_works_on_the_radio_page() {
 }
 
 #[test]
+fn every_contract_action_works_on_the_page_of_dj_mode() {
+    every_contract_action_times_every_keymap(ALL_PAGES[7]);
+}
+
+#[test]
 fn sheets_opened_from_a_page_return_to_the_same_row() {
     let _turn = turn();
     set_keymap("vi", "{}");
@@ -323,6 +330,7 @@ fn sheets_opened_from_a_page_return_to_the_same_row() {
             FullPage::Folders => a.folders.as_ref().map(|p| p.cursor.to_string()),
             FullPage::Blacklist => a.blocklist.as_ref().map(|p| p.cursor.to_string()),
             FullPage::Radio => a.radio_page.as_ref().map(|p| p.cursor.to_string()),
+            FullPage::Dj => a.dj_page.as_ref().map(|p| p.cursor.to_string()),
         };
         let row_before = cursor_of(&app);
         for (open_ev, close_ev, name) in [

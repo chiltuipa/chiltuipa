@@ -147,6 +147,8 @@ pub struct App {
     pub folders: Option<Folders>,
     /// The blacklist page, while it is open.
     pub blocklist: Option<Blocks>,
+    /// The page of DJ mode, while it is open.
+    pub dj_page: Option<dj::DjPage>,
     /// What the blacklist holds, for the marks on rows.
     pub blocked: BlockMarks,
     /// What Chilpa said of a change made here: our own notice says it with how to undo it, so this is not shown.
@@ -475,6 +477,7 @@ impl App {
             queue_marked: marking::QueueMarks::default(),
             copied: Vec::new(),
             folders: None,
+            dj_page: None,
             blocklist: None,
             blocked: BlockMarks::default(),
             chilpa_said: String::new(),

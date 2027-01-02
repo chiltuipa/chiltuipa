@@ -202,6 +202,35 @@ pub struct Sound {
     /// Discovered network speakers and active cast session (1.x addition; empty for older players).
     #[serde(default, skip_serializing_if = "CastState::is_empty")]
     pub cast: Box<CastState>,
+    /// DJ mode and the change that comes (1.x addition; empty when it is off and for older players).
+    #[serde(default, skip_serializing_if = "DjState::is_empty")]
+    pub dj: Box<DjState>,
+}
+
+/// What DJ mode does next, in the player's words.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DjState {
+    #[serde(default)]
+    pub on: bool,
+    /// The next song is being made ready.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub preparing: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub artist: String,
+    /// What kind of change it is, and why this one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub how: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub why: String,
+    /// The place in the song that is heard at which the change begins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_ms: Option<u64>,
+}
+
+impl DjState {
+    pub fn is_empty(&self) -> bool { *self == DjState::default() }
 }
 
 /// Most minutes a sleep timer may be set to (a day).
