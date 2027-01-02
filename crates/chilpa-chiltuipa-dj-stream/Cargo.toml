@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Turns a list of songs into one continuous DJ stream (look, plan, play, run, pass) using the shared DJ format, mixer, planner, beat finder, voice finder and speed of a song. No window, no audio device, no network."
+description = "Turns a list of songs into one continuous DJ stream (look, plan, play, run, pairs, pass) using the shared DJ format, mixer, planner, beat finder, voice finder and speed of a song. No window, no audio device, no network."
 # Named like Chilpa's crates so that Chilpa could take it as it is; it is not Chilpa's and is never published.
 publish = false
 

@@ -18,6 +18,7 @@ chiltuipa-dj look FILE [--beats] [--beats-model PATH] [--voices-model PATH]
 chiltuipa-dj plan FILES... [-o SHEET.json] [--beats] [--beats-model PATH] [--voices-model PATH] [--album]
 chiltuipa-dj play SHEET.json [-o OUT.wav | --raw f32|i16|i24] [--rate HZ] [--channels N] [--float]
 chiltuipa-dj run FILES... [-o OUT.wav | --raw f32|i16|i24] [--sheet SHEET.json] [--rate HZ] [--channels N] [--float] [--beats] [--album]
+chiltuipa-dj pairs FILES... -o FOLDER [--beats] [--beats-model PATH] [--voices-model PATH]
 chiltuipa-dj pass INPUT OUTPUT [--gain FACTOR] [--rate HZ] [--float]
 ```
 
@@ -25,9 +26,19 @@ chiltuipa-dj pass INPUT OUTPUT [--gain FACTOR] [--rate HZ] [--float]
 - `plan`: analyzes each file and writes a validated `MixSheet` JSON with song paths resolved relative to the sheet's folder.
 - `play`: renders any validated `MixSheet` JSON (including hand-written sheets without `duration`) to a WAV file or raw PCM on stdout. Written durations are verified against each file when reported.
 - `run`: runs `look`, `plan`, and `play` in one command.
+- `pairs`: plans the files as one set and writes the clips of a blind test into an empty or new folder, for each two neighbours the change of DJ mode and a plain crossfade (see below).
 - `pass`: passes a single file through untouched when `--gain` is omitted and rate matches. Picks an output depth matching the input (`16`-bit for 8/16-bit, `24`-bit for 24-bit, `32`-bit float for 32-bit float); 32-bit integer PCM, 64-bit float, and lossless inputs with no stated bit depth are written as 32-bit float with a warning on stderr.
 
 Every command refuses to write an output or sheet to the same file as any input (including symlinks, hard links, and alternate path spellings). On Windows, a path in a sheet that names a network share is opened by the operating system.
+
+## Clips for a blind test (`pairs`)
+
+    chiltuipa-dj pairs SONGS... -o FOLDER --beats
+    chiltuipa-dj-judge blind FOLDER
+
+21 songs give the 20 pairs that a judgement needs. For the first two songs the folder gets `01.ours.wav` (the change as planned for the whole list), `01.plain.wav` (the last 10 s of the old song over the first 10 s of the new one, at equal power, without the silence at the ends of the files), and `01.old.wav` and `01.new.wav`, the parts of the records both are made of, which `chiltuipa-dj-judge limits` reads. Each clip has 10 s of one song alone before the change and 10 s of the other one behind it, as far as the songs are long enough. Both clips have the same gain for each song.
+
+Which songs a pair has and which change was made stands in `pairs.txt`, and not on the screen: who makes the clips may want to listen too. A pair with less than 5 s of a song alone, or that cannot be read to its end, is named and left out. A song that cannot be read when the files are first looked at ends the command, and the folder stays empty. A pair takes about 30 MB. The clips are pieces of the songs, so the folder is for the listeners and not for a repository.
 
 ## Supported changes
 
@@ -65,4 +76,4 @@ Sheets requiring borrowed voices (`music != 1.0`, #518) parse cleanly in the sha
 cargo test -p chilpa-chiltuipa-dj-stream --locked
 ```
 
-Covers loudness/marks/all ending kinds, `joined` and `pass` bit-identity, `echo_and_drop` 0.62× decay and bass cut, overlapping repeats, loops of 1 to 8 beats against the song that goes on, the bass of a loop, `clean_cut`, `last_hit`, `Mixer::crossfade`, slow/failing/unknown-length sources, the `music` refusal hook, songs at another speed (pitch, place, the samples of the file before and after, slow and broken sources), a set (files that meet on the sample, also when a song is held on the beat of another one, and the place in the song at each second), resampler round-trip/stopband/bypass, multichannel normalization, CLI end-to-end, hand-written sheets, and property tests.
+Covers loudness/marks/all ending kinds, `joined` and `pass` bit-identity, `echo_and_drop` 0.62× decay and bass cut, overlapping repeats, loops of 1 to 8 beats against the song that goes on, the bass of a loop, `clean_cut`, `last_hit`, `Mixer::crossfade`, slow/failing/unknown-length sources, the `music` refusal hook, songs at another speed (pitch, place, the samples of the file before and after, slow and broken sources), a set (files that meet on the sample, also when a song is held on the beat of another one, and the place in the song at each second), the clips of a blind test, resampler round-trip/stopband/bypass, multichannel normalization, CLI end-to-end, hand-written sheets, and property tests.
