@@ -1,6 +1,6 @@
 # chilpa-chiltuipa-beats
 
-For a piece of a song: the times of its beats, which beat is the first of the bar, where phrases begin and which notes sound, each with a certainty. For DJ mode; nothing uses it yet. Plain samples in, plain data out: no files, no network, no global thread pool (a scoped pool is dropped before returning, signalling its workers to stop), no terminal, nothing of Chilpa's.
+For a piece of a song: the times of its beats, which beat is the first of the bar, where phrases begin and which notes sound, each with a certainty. For DJ mode; `chilpa-chiltuipa-dj-stream` uses it, on one thread. Plain samples in, plain data out: no files, no network, no global thread pool (a scoped pool is dropped before returning, signalling its workers to stop), no terminal, nothing of Chilpa's.
 
 ```rust
 let model = Model::read(&file)?;                          // the bytes of the file at MODEL_URL

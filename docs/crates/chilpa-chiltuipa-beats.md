@@ -1,6 +1,6 @@
 # `chilpa-chiltuipa-beats`
 
-Beats, the first beat of the bar and phrases of a piece of a song, each with a certainty measured on music marked by people; for DJ mode, not used yet. Calculates a small open model whose file the caller hands in, or does without one. No terminal code, no files, no network; depends on `sha2`, on four kernel crates of `rten` and on `rayon`; [README](../../crates/chilpa-chiltuipa-beats/README.md).
+Beats, the first beat of the bar and phrases of a piece of a song, each with a certainty measured on music marked by people; for DJ mode, used by [`chilpa-chiltuipa-dj-stream`](chilpa-chiltuipa-dj-stream.md). Calculates a small open model whose file the caller hands in, or does without one. No terminal code, no files, no network; depends on `sha2`, on four kernel crates of `rten` and on `rayon`; [README](../../crates/chilpa-chiltuipa-beats/README.md).
 
 ## Dependencies
 
