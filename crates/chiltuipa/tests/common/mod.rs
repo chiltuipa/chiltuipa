@@ -359,6 +359,11 @@ pub fn pieces(path: &Path, hz: f64, pieces: &[(u32, f64)], tags: &[(&str, &str)]
     wav_of(path, 44_100, 16, &sound, tags);
 }
 
+/// A stereo song of 16 bit made of these samples.
+pub fn sound(path: &Path, rate: u32, samples: &[u8], tags: &[(&str, &str)]) {
+    wav_of(path, rate, 16, samples, tags);
+}
+
 fn wav_of(path: &Path, rate: u32, bits: u16, sound: &[u8], tags: &[(&str, &str)]) {
     wav_framed(path, rate, bits, sound, &text_frames(tags));
 }
