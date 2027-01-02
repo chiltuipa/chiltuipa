@@ -1523,6 +1523,8 @@ fn output_command_switches_known_output_without_searching() {
     })));
     let mut app = common::app(true, false);
     app.api.cast_inventory_over(Arc::new(net.clone()));
+    // Chilpa lists the outputs in the background: one that is not known yet is looked for, and rightly so.
+    wait_until(&mut app, "the outputs are listed", |a| a.api.outputs_listed());
 
     // Local output with :outputs closed must switch immediately without searching.
     run_cmd(&mut app, "output \"Write to a file\"");
