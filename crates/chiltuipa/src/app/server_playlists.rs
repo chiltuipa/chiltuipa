@@ -46,9 +46,9 @@ impl App {
     /// The row of a playlist on the list: its count, its owner, and "read only" when it is.
     pub(super) fn playlist_row(&mut self, playlist: Playlist, names: &HashMap<String, String>) -> Item {
         let origin = Self::origin_of(&playlist, names);
-        let mut detail = marked(&self.api.tf("{} track", "{} tracks", playlist.track_count as i64, &strs(&counted(playlist.track_count, &[]))), &origin);
+        let mut detail = marked(&crate::lang::tf("{} track", "{} tracks", playlist.track_count as i64, &strs(&counted(playlist.track_count, &[]))), &origin);
         if !playlist.writable {
-            detail = format!("{detail} · {}", self.api.t("read only"));
+            detail = format!("{detail} · {}", crate::lang::t("read only"));
         }
         let name = Self::shown_name(&playlist);
         let from = (!origin.is_empty()).then(|| (origin, playlist.provider.clone()));
@@ -75,20 +75,20 @@ impl App {
     /// The rows of one playlist: a heading (with its owner) and its tracks in its order.
     pub(super) fn playlist_track_items(&mut self, id: i64) -> Rows {
         let Some(playlist) = self.api.playlist(id) else {
-            return Rows::Failed(self.api.t("That playlist is gone"));
+            return Rows::Failed(crate::lang::t("That playlist is gone"));
         };
         let names = self.origin_names();
         let origin = Self::origin_of(&playlist, &names);
         let (order, ascending) = self.song_order(id);
         let rows = self.playlist_rows_of(id);
-        let count = self.api.tf("{} track", "{} tracks", rows.len() as i64, &strs(&counted(rows.len(), &[])));
+        let count = crate::lang::tf("{} track", "{} tracks", rows.len() as i64, &strs(&counted(rows.len(), &[])));
         let shown = Self::shown_name(&playlist);
         let mut heading = format!("{} · {}", shown, marked(&count, &origin));
         if let Some(by) = self.song_order_heading(order, ascending) {
             heading = format!("{heading} · {by}");
         }
         if !playlist.writable {
-            heading = format!("{heading} · {}", self.api.t("read only"));
+            heading = format!("{heading} · {}", crate::lang::t("read only"));
         }
         let mut items = vec![Item::Heading(heading)];
         items.extend(rows.into_iter().map(|row| Item::Track { row, key: String::new() }));
@@ -124,9 +124,9 @@ impl App {
         }
         let went = self.start_playlist(id, &rows);
         if went.songs == 0 {
-            return Err(went.and(self.api.tf("{} has nothing to play", "{} has nothing to play", 1, &[&name])));
+            return Err(went.and(crate::lang::tf("{} has nothing to play", "{} has nothing to play", 1, &[&name])));
         }
-        self.notice = went.and(self.api.tf("Playing {}", "Playing {}", 1, &[&name]));
+        self.notice = went.and(crate::lang::tf("Playing {}", "Playing {}", 1, &[&name]));
         Ok(())
     }
 
@@ -180,10 +180,10 @@ impl App {
     /// Why a playlist in the picker does not take the tracks.
     pub fn why_not(&self, why: Why) -> String {
         match why {
-            Why::ReadOnly => self.api.t("read only"),
-            Why::NotNow => self.api.t("its server cannot take changes now"),
-            Why::OtherSource => self.api.t("takes only tracks of its own source"),
-            Why::NotHere => self.api.t("not changed from here yet"),
+            Why::ReadOnly => crate::lang::t("read only"),
+            Why::NotNow => crate::lang::t("its server cannot take changes now"),
+            Why::OtherSource => crate::lang::t("takes only tracks of its own source"),
+            Why::NotHere => crate::lang::t("not changed from here yet"),
         }
     }
 

@@ -140,8 +140,8 @@ impl App {
     fn say_marked(&mut self) {
         let count = self.marked_count();
         self.notice = match count {
-            0 => self.api.t("No song is marked now"),
-            _ => self.api.tf("{} song marked", "{} songs marked", count as i64, &strs(&counted(count, &[]))),
+            0 => crate::lang::t("No song is marked now"),
+            _ => crate::lang::tf("{} song marked", "{} songs marked", count as i64, &strs(&counted(count, &[]))),
         };
     }
 
@@ -259,14 +259,14 @@ impl App {
             }
         };
         let count = rows.len();
-        let left = (left_out > 0).then(|| self.api.tf("{} song is not in the library and is left out", "{} songs are not in the library and are left out", left_out as i64, &strs(&counted(left_out, &[]))));
+        let left = (left_out > 0).then(|| crate::lang::tf("{} song is not in the library and is left out", "{} songs are not in the library and are left out", left_out as i64, &strs(&counted(left_out, &[]))));
         if count == 0 {
-            self.notice = left.unwrap_or_else(|| self.api.t("Put the cursor on a song to copy it"));
+            self.notice = left.unwrap_or_else(|| crate::lang::t("Put the cursor on a song to copy it"));
             return;
         }
         self.copied = rows;
         self.forget_marks();
-        let said = self.api.tf("Copied {} song; V pastes it into a playlist or the queue", "Copied {} songs; V pastes them into a playlist or the queue", count as i64, &strs(&counted(count, &[])));
+        let said = crate::lang::tf("Copied {} song; V pastes it into a playlist or the queue", "Copied {} songs; V pastes them into a playlist or the queue", count as i64, &strs(&counted(count, &[])));
         self.notice = [Some(said), left].into_iter().flatten().collect::<Vec<_>>().join(". ");
     }
 
@@ -331,10 +331,10 @@ impl App {
         let songs: Vec<Song> = self.copied.iter().filter(|row| row.id >= 0 || known.contains(&row.id)).map(|row| Song { id: row.id, path: row.path.clone() }).collect();
         let (lost, asked) = (asked - songs.len(), songs.len());
         let Some(count) = self.playlist_insert(id, songs) else { return };
-        let said = (count > 0).then(|| self.api.tf("Pasted {} song", "Pasted {} songs", count as i64, &strs(&counted(count, &[]))));
+        let said = (count > 0).then(|| crate::lang::tf("Pasted {} song", "Pasted {} songs", count as i64, &strs(&counted(count, &[]))));
         let left = asked - count;
-        let there = (left > 0).then(|| self.api.tf("{} was already there", "{} were already there", left as i64, &strs(&counted(left, &[]))));
-        let lost = (lost > 0).then(|| self.api.tf("{} song could not be put in", "{} songs could not be put in", lost as i64, &strs(&counted(lost, &[]))));
+        let there = (left > 0).then(|| crate::lang::tf("{} was already there", "{} were already there", left as i64, &strs(&counted(left, &[]))));
+        let lost = (lost > 0).then(|| crate::lang::tf("{} song could not be put in", "{} songs could not be put in", lost as i64, &strs(&counted(lost, &[]))));
         self.notice = [said, there, lost].into_iter().flatten().collect::<Vec<_>>().join("; ");
     }
 
@@ -352,11 +352,11 @@ impl App {
                 // The player refused them, and said why.
                 return;
             }
-            said.push(went.and(self.api.tf("Pasted {} song at the end of the queue", "Pasted {} songs at the end of the queue", went.songs as i64, &strs(&counted(went.songs, &[])))));
+            said.push(went.and(crate::lang::tf("Pasted {} song at the end of the queue", "Pasted {} songs at the end of the queue", went.songs as i64, &strs(&counted(went.songs, &[])))));
             self.read_queue();
         }
         if left > 0 {
-            said.push(self.api.tf("{} song cannot be played now and is left out", "{} songs cannot be played now and are left out", left as i64, &strs(&counted(left, &[]))));
+            said.push(crate::lang::tf("{} song cannot be played now and is left out", "{} songs cannot be played now and are left out", left as i64, &strs(&counted(left, &[]))));
         }
         self.notice = said.join(". ");
     }

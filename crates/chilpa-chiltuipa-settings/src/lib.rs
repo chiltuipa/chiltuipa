@@ -34,7 +34,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::NotHere(title) => f.write_str(&chilpa_i18n::t_args("\"{}\" cannot be changed in the terminal; use the desktop window.", &[title])),
+            Error::NotHere(title) => f.write_str(&chilpa_chiltuipa_lang::t_args("\"{}\" cannot be changed in the terminal; use the desktop window.", &[title])),
         }
     }
 }
@@ -206,13 +206,13 @@ impl Entry {
     /// The value as a person reads it.
     pub fn shown(&self) -> String {
         match self.kind {
-            Kind::Toggle => if self.value == "true" { chilpa_i18n::t("On") } else { chilpa_i18n::t("Off") },
+            Kind::Toggle => if self.value == "true" { chilpa_chiltuipa_lang::t("On") } else { chilpa_chiltuipa_lang::t("Off") },
             Kind::Slider => format!("{}%", self.value),
             // An album among the others of the library says by its verb that it is out.
             Kind::Button if self.key.contains('/') => self.action.clone(),
             Kind::Button | Kind::Web => String::new(),
-            Kind::Fixed | Kind::Secret if secret(&self.key, self.kind) => if self.value.is_empty() { chilpa_i18n::t("not set") } else { chilpa_i18n::t("set") },
-            Kind::Fixed if matches!(self.value.as_str(), "true" | "false") => if self.value == "true" { chilpa_i18n::t("On") } else { chilpa_i18n::t("Off") },
+            Kind::Fixed | Kind::Secret if secret(&self.key, self.kind) => if self.value.is_empty() { chilpa_chiltuipa_lang::t("not set") } else { chilpa_chiltuipa_lang::t("set") },
+            Kind::Fixed if matches!(self.value.as_str(), "true" | "false") => if self.value == "true" { chilpa_chiltuipa_lang::t("On") } else { chilpa_chiltuipa_lang::t("Off") },
             _ => self.values.iter().position(|v| *v == self.value).and_then(|at| self.options.get(at).cloned()).unwrap_or_else(|| self.value.clone()),
         }
     }
@@ -221,28 +221,28 @@ impl Entry {
     pub fn warning(&self) -> Option<String> {
         match self.caution {
             Caution::None => None,
-            Caution::Playback => Some(chilpa_i18n::t("This changes how playback or the output works and can change what you hear.")),
-            Caution::Restart => Some(chilpa_i18n::t("This takes effect the next time the program starts.")),
-            Caution::Wide => Some(chilpa_i18n::t("This changes what the whole program shows or reaches.")),
+            Caution::Playback => Some(chilpa_chiltuipa_lang::t("This changes how playback or the output works and can change what you hear.")),
+            Caution::Restart => Some(chilpa_chiltuipa_lang::t("This takes effect the next time the program starts.")),
+            Caution::Wide => Some(chilpa_chiltuipa_lang::t("This changes what the whole program shows or reaches.")),
         }
     }
 
     /// The keys that act on this row, as a sentence.
     fn how(&self) -> String {
         match self.kind {
-            Kind::Toggle => chilpa_i18n::t("Enter or Right switches it on or off. Left does nothing."),
-            Kind::Choice => chilpa_i18n::t("Enter or Right: next choice. Left: previous choice."),
+            Kind::Toggle => chilpa_chiltuipa_lang::t("Enter or Right switches it on or off. Left does nothing."),
+            Kind::Choice => chilpa_chiltuipa_lang::t("Enter or Right: next choice. Left: previous choice."),
             // The only slider at the pin is a percentage (wallpaper blur), 0 to 100.
-            Kind::Slider => chilpa_i18n::t("Left and Right change it by 5."),
-            Kind::Button => chilpa_i18n::t("Enter asks first, then runs it."),
-            Kind::Link => chilpa_i18n::t("Enter opens the page."),
-            Kind::Text => chilpa_i18n::t("Enter opens a line to type in."),
-            Kind::Secret => chilpa_i18n::t("Enter opens a line to type in. What you type is not shown."),
-            Kind::Web => chilpa_i18n::t("Enter opens it in the browser."),
-            Kind::Place => chilpa_i18n::t("Enter opens the folder in the file manager."),
-            Kind::Info if acts_on(&self.key).is_some() => chilpa_i18n::t("Enter goes to the row that acts on this."),
-            Kind::Info => chilpa_i18n::t("This is for information; there is nothing to change."),
-            Kind::Fixed => chilpa_i18n::t("This one is shown here and cannot be changed on this page."),
+            Kind::Slider => chilpa_chiltuipa_lang::t("Left and Right change it by 5."),
+            Kind::Button => chilpa_chiltuipa_lang::t("Enter asks first, then runs it."),
+            Kind::Link => chilpa_chiltuipa_lang::t("Enter opens the page."),
+            Kind::Text => chilpa_chiltuipa_lang::t("Enter opens a line to type in."),
+            Kind::Secret => chilpa_chiltuipa_lang::t("Enter opens a line to type in. What you type is not shown."),
+            Kind::Web => chilpa_chiltuipa_lang::t("Enter opens it in the browser."),
+            Kind::Place => chilpa_chiltuipa_lang::t("Enter opens the folder in the file manager."),
+            Kind::Info if acts_on(&self.key).is_some() => chilpa_chiltuipa_lang::t("Enter goes to the row that acts on this."),
+            Kind::Info => chilpa_chiltuipa_lang::t("This is for information; there is nothing to change."),
+            Kind::Fixed => chilpa_chiltuipa_lang::t("This one is shown here and cannot be changed on this page."),
         }
     }
 
@@ -268,26 +268,45 @@ pub fn read_section(api: &mut Chilpa, id: &str) -> Vec<Entry> {
     let (mut group, mut entries) = (String::new(), Vec::new());
     for row in rows {
         match row.kind {
-            0 => group = row.title,
+            0 => group = chilpa_chiltuipa_lang::translate(&row.title),
             1 if NOT_HERE.contains(&row.key.as_str()) => {}
             1 => {
                 let kind = kind_of(&row.key, &row.control, !row.values.is_empty());
                 // The value of a server or a plugin is for a window to draw; how it stands is said in the word on its button.
-                let value = if row.key.contains('/') && kind == Kind::Link { row.action.clone() } else if secret(&row.key, kind) && !row.value.is_empty() { "set".into() } else { row.value.clone() };
+                let action = chilpa_chiltuipa_lang::translate(&row.action);
+                let value = if row.key.contains('/') && kind == Kind::Link { action.clone() } else if secret(&row.key, kind) && !row.value.is_empty() { "set".into() } else { row.value.clone() };
                 let of = row.key.clone();
+                let description = chilpa_chiltuipa_lang::translate(&row.description);
+                let options = if of == "appearance.language" {
+                    row.options
+                } else if of == "audio.device" {
+                    row.options
+                        .into_iter()
+                        .zip(row.values.iter().map(String::as_str).chain(std::iter::repeat("")))
+                        .map(|(o, id)| {
+                            if matches!(id, "system:default" | "file:capture") {
+                                chilpa_chiltuipa_lang::translate(&o)
+                            } else {
+                                o
+                            }
+                        })
+                        .collect()
+                } else {
+                    row.options.into_iter().map(|o| chilpa_chiltuipa_lang::translate(&o)).collect()
+                };
                 entries.push(Entry {
                     section: section.id.into(),
-                    place: format!("{} › {}", chilpa_i18n::t(section.label), group),
+                    place: format!("{} › {}", chilpa_chiltuipa_lang::t(section.label), group),
                     group: group.clone(),
                     // A row that changes nothing by itself has nothing to warn of.
                     caution: if matches!(kind, Kind::Link | Kind::Info | Kind::Place) { Caution::None } else { caution(section.id, &row.key, &row.description) },
                     key: row.key,
-                    title: row.title,
-                    description: row.description,
-                    action: row.action,
+                    title: chilpa_chiltuipa_lang::translate(&row.title),
+                    description,
+                    action,
                     kind,
                     value,
-                    options: row.options,
+                    options,
                     values: row.values,
                     held: None,
                 });
@@ -312,7 +331,7 @@ fn add_folders(api: &mut Chilpa, entries: &mut Vec<Entry>) {
             key: format!("{FOLDER}{}", folder.path),
             title: name.to_string(),
             description: folder.shown,
-            value: if folder.reachable { String::new() } else { chilpa_i18n::t("Not found on disk") },
+            value: if folder.reachable { String::new() } else { chilpa_chiltuipa_lang::t("Not found on disk") },
             ..all.clone()
         }
     }));
@@ -324,17 +343,17 @@ fn add_removed(api: &mut Chilpa, entries: &mut Vec<Entry>) {
     let albums: Vec<serde_json::Value> = serde_json::from_str(&api.removed_albums_json()).unwrap_or_default();
     let Some(all) = entries.pop() else { return };
     if albums.is_empty() {
-        entries.push(Entry { value: chilpa_i18n::t("No album has been removed."), ..all });
+        entries.push(Entry { value: chilpa_chiltuipa_lang::t("No album has been removed."), ..all });
         return;
     }
     entries.extend(albums.iter().map(|album| {
         let tracks = album["tracks"].as_i64().unwrap_or(0);
-        let about = [all.title.clone(), album["artist"].as_str().unwrap_or_default().to_string(), chilpa_i18n::tf("{} track", "{} tracks", tracks, &[&tracks.to_string()])];
+        let about = [all.title.clone(), album["artist"].as_str().unwrap_or_default().to_string(), chilpa_chiltuipa_lang::tf("{} track", "{} tracks", tracks, &[&tracks.to_string()])];
         Entry {
             key: format!("{REMOVED}{}", album["id"].as_i64().unwrap_or(0)),
             title: album["title"].as_str().unwrap_or_default().to_string(),
             description: about.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · "),
-            action: chilpa_i18n::t("Bring back"),
+            action: chilpa_chiltuipa_lang::t("Bring back"),
             kind: Kind::Button,
             ..all.clone()
         }
@@ -568,7 +587,7 @@ impl Model {
         match (input, self.question.take()) {
             (Input::Char('y' | 'Y'), Some((_, request))) => request,
             _ => {
-                self.notice = chilpa_i18n::t("Cancelled. Nothing was changed.");
+                self.notice = chilpa_chiltuipa_lang::t("Cancelled. Nothing was changed.");
                 Request::Nothing
             }
         }
@@ -602,14 +621,14 @@ impl Model {
                     Some((kind, key)) if kind != Kind::Secret || !self.typed.text().trim().is_empty() => return Request::Typed { key },
                     _ => {
                         self.typed.wipe();
-                        self.notice = chilpa_i18n::t("Cancelled. Nothing was changed.");
+                        self.notice = chilpa_chiltuipa_lang::t("Cancelled. Nothing was changed.");
                     }
                 }
             }
             Input::Esc => {
                 self.mode = Mode::List;
                 self.typed.wipe();
-                self.notice = chilpa_i18n::t("Cancelled. Nothing was changed.");
+                self.notice = chilpa_chiltuipa_lang::t("Cancelled. Nothing was changed.");
             }
             _ => {}
         }
@@ -678,7 +697,7 @@ impl Model {
                 self.notice = entry.held.clone().unwrap_or_else(|| entry.how());
                 if let Some(other) = self.waits_for(&entry) {
                     self.go_to(&other);
-                    self.notice = chilpa_i18n::t_args("\"{}\" waits for this setting: change this one first.", &[&title]);
+                    self.notice = chilpa_chiltuipa_lang::t_args("\"{}\" waits for this setting: change this one first.", &[&title]);
                 }
                 return Request::Nothing;
             }
@@ -687,7 +706,7 @@ impl Model {
                 self.notice = entry.how();
                 if let Some(other) = acts_on(&key).filter(|other| self.entries.iter().any(|e| e.key == *other)) {
                     self.go_to(other);
-                    self.notice = chilpa_i18n::t_args("\"{}\" only tells how things stand; this row acts on it.", &[&title]);
+                    self.notice = chilpa_chiltuipa_lang::t_args("\"{}\" only tells how things stand; this row acts on it.", &[&title]);
                 }
                 return if key == INVENTORY { Request::Inventory } else { Request::Nothing };
             }
@@ -706,13 +725,13 @@ impl Model {
             Kind::Button if step < 0 => return Request::Nothing,
             Kind::Toggle if step < 0 => return Request::Nothing,
             Kind::Button => {
-                let verb = Some(entry.action.clone()).filter(|a| !a.is_empty()).unwrap_or_else(|| chilpa_i18n::t("Run"));
-                let text = chilpa_i18n::t_args("{} \"{}\"? Press y to run it, any other key to cancel. {}", &[&verb, &title, &entry.description]);
+                let verb = Some(entry.action.clone()).filter(|a| !a.is_empty()).unwrap_or_else(|| chilpa_chiltuipa_lang::t("Run"));
+                let text = chilpa_chiltuipa_lang::t_args("{} \"{}\"? Press y to run it, any other key to cancel. {}", &[&verb, &title, &entry.description]);
                 return self.ask(text, Request::Maintain { key });
             }
             Kind::Toggle => {
                 let value = if entry.value == "true" { "false" } else { "true" };
-                (value.to_string(), if value == "true" { chilpa_i18n::t("On") } else { chilpa_i18n::t("Off") })
+                (value.to_string(), if value == "true" { chilpa_chiltuipa_lang::t("On") } else { chilpa_chiltuipa_lang::t("Off") })
             }
             Kind::Slider => {
                 let at = entry.value.trim().parse::<i32>().unwrap_or(0);
@@ -730,7 +749,7 @@ impl Model {
         match entry.warning() {
             None => request,
             Some(warning) => {
-                let text = chilpa_i18n::t_args("Change \"{}\" to \"{}\"? Press y to change it, any other key to leave it. {}", &[&title, &said, &warning]);
+                let text = chilpa_chiltuipa_lang::t_args("Change \"{}\" to \"{}\"? Press y to change it, any other key to leave it. {}", &[&title, &said, &warning]);
                 self.ask(text, request)
             }
         }
@@ -757,14 +776,14 @@ impl Model {
                 cursor_line = Some(all.len());
             }
             let marks = match (e.caution, e.kind) {
-                (_, Kind::Fixed) => chilpa_i18n::t("fixed"),
-                (_, Kind::Link) => chilpa_i18n::t("opens page"),
-                (_, Kind::Web) => chilpa_i18n::t("browser"),
-                (_, Kind::Place) => chilpa_i18n::t("opens folder"),
-                (_, Kind::Info) => chilpa_i18n::t("info"),
-                (Caution::Playback, _) => chilpa_i18n::t("playback"),
-                (Caution::Restart, _) => chilpa_i18n::t("restart"),
-                (_, Kind::Button) => chilpa_i18n::t("button"),
+                (_, Kind::Fixed) => chilpa_chiltuipa_lang::t("fixed"),
+                (_, Kind::Link) => chilpa_chiltuipa_lang::t("opens page"),
+                (_, Kind::Web) => chilpa_chiltuipa_lang::t("browser"),
+                (_, Kind::Place) => chilpa_chiltuipa_lang::t("opens folder"),
+                (_, Kind::Info) => chilpa_chiltuipa_lang::t("info"),
+                (Caution::Playback, _) => chilpa_chiltuipa_lang::t("playback"),
+                (Caution::Restart, _) => chilpa_chiltuipa_lang::t("restart"),
+                (_, Kind::Button) => chilpa_chiltuipa_lang::t("button"),
                 _ => String::new(),
             };
             all.push(Line::Row { selected: at == self.cursor, title: e.title.clone(), value: e.shown(), marks, opens: e.kind == Kind::Link });
@@ -790,25 +809,25 @@ mod tests;
 
 /// The page's name in the header.
 pub fn title() -> String {
-    chilpa_i18n::t("Settings")
+    chilpa_chiltuipa_lang::t("Settings")
 }
 
 /// What the list says when a search finds nothing.
 pub fn nothing_found() -> String {
-    chilpa_i18n::t("No setting matches.")
+    chilpa_chiltuipa_lang::t("No setting matches.")
 }
 
 /// What the header says when no search is typed.
 pub fn hint() -> String {
-    chilpa_i18n::t("/ searches, Enter changes, Esc closes")
+    chilpa_chiltuipa_lang::t("/ searches, Enter changes, Esc closes")
 }
 
 /// The line under the list after a change was carried out: `now` is the setting read back (its value and as shown), `refused` that the facade would not take it.
 pub fn saved_notice(title: &str, asked: &str, refused: bool, now: Option<(&str, &str)>) -> String {
     match now {
         _ if refused => Error::NotHere(title.to_string()).to_string(),
-        Some((read, _)) if read == asked => chilpa_i18n::t_args("Changed \"{}\".", &[title]),
-        Some((_, shown)) => chilpa_i18n::t_args("Not saved: \"{}\" is still \"{}\".", &[title, shown]),
-        None => chilpa_i18n::t_args("Not saved: \"{}\".", &[title]),
+        Some((read, _)) if read == asked => chilpa_chiltuipa_lang::t_args("Changed \"{}\".", &[title]),
+        Some((_, shown)) => chilpa_chiltuipa_lang::t_args("Not saved: \"{}\" is still \"{}\".", &[title, shown]),
+        None => chilpa_chiltuipa_lang::t_args("Not saved: \"{}\".", &[title]),
     }
 }

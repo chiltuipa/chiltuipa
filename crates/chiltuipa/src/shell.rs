@@ -30,9 +30,9 @@ pub fn extract_language() -> Result<Vec<OsString>, (String, i32)> {
         }
         if arg == "--language" {
             let Some(next) = args.next() else {
-                return Err((chilpa_i18n::t("--language needs a value"), 2));
+                return Err((crate::lang::t("--language needs a value"), 2));
             };
-            let raw = next.to_str().ok_or_else(|| (chilpa_i18n::t("--language takes a text code"), 2))?;
+            let raw = next.to_str().ok_or_else(|| (crate::lang::t("--language takes a text code"), 2))?;
             let code = crate::services::parse_language_code(raw).map_err(|why| (why, 2))?;
             crate::services::set_language_override(code);
             continue;
@@ -290,7 +290,7 @@ fn start_error(app: &crate::app::App, baseline: &PlaybackBaseline, use_station_s
     if !app.notice.is_empty() && app.notice != baseline.notice {
         return app.notice.clone();
     }
-    chilpa_i18n::t("Nothing was started")
+    crate::lang::t("Nothing was started")
 }
 
 #[cfg(unix)]
@@ -324,7 +324,7 @@ fn confirm_started(app: &mut crate::app::App, baseline: &PlaybackBaseline, requi
         }
     }
     if app.opening_busy() || (require_theme && (app.swarm_fresh() || app.mix_busy())) {
-        return Err(chilpa_i18n::t("Nothing was started"));
+        return Err(crate::lang::t("Nothing was started"));
     }
     Err(start_error(app, baseline, false))
 }
@@ -380,13 +380,13 @@ fn finish_app(mut app: crate::app::App, what: Option<&str>, line_out: &str) -> !
 #[cfg(unix)]
 fn describe_playing(app: &crate::app::App, fallback: Option<&str>, output: &str) -> String {
     let Some(model) = app.remote_model() else {
-        return fallback.map(|s| plain(s, 80)).unwrap_or_else(|| chilpa_i18n::t("Playing"));
+        return fallback.map(|s| plain(s, 80)).unwrap_or_else(|| crate::lang::t("Playing"));
     };
     let what = match &model.now_playing {
         Some(now) if !now.title.is_empty() && !now.artist.is_empty() => format!("{} — {}", plain(&now.artist, 60), plain(&now.title, 60)),
         Some(now) if !now.title.is_empty() => plain(&now.title, 80),
         _ if !model.sound.station_name.is_empty() => plain(&model.sound.station_name, 80),
-        _ => fallback.map(|s| plain(s, 80)).unwrap_or_else(|| chilpa_i18n::t("Playing")),
+        _ => fallback.map(|s| plain(s, 80)).unwrap_or_else(|| crate::lang::t("Playing")),
     };
     if output.is_empty() {
         what
@@ -397,7 +397,7 @@ fn describe_playing(app: &crate::app::App, fallback: Option<&str>, output: &str)
 
 fn run_simple(args: &[OsString], name: &str, cmd: Cmd) -> i32 {
     if !args.is_empty() {
-        return fail(&chilpa_i18n::t_args("{} takes no arguments.", &[name]), 2);
+        return fail(&crate::lang::t_args("{} takes no arguments.", &[name]), 2);
     }
     let player = match connect_cli() {
         Ok(p) => p,
@@ -411,14 +411,14 @@ fn run_simple(args: &[OsString], name: &str, cmd: Cmd) -> i32 {
 
 fn run_with_current(args: &[OsString], name: &str, build: impl FnOnce(u64) -> Cmd) -> i32 {
     if !args.is_empty() {
-        return fail(&chilpa_i18n::t_args("{} takes no arguments.", &[name]), 2);
+        return fail(&crate::lang::t_args("{} takes no arguments.", &[name]), 2);
     }
     let player = match connect_cli() {
         Ok(p) => p,
         Err((why, code)) => return fail(&why, code),
     };
     let Some(item) = player.model().current.map(|id| id.0) else {
-        return fail(&chilpa_i18n::t("Nothing is playing"), 1);
+        return fail(&crate::lang::t("Nothing is playing"), 1);
     };
     match player.send_and_wait(vec![build(item)], WAIT) {
         Ok(()) => 0,
@@ -433,11 +433,11 @@ pub enum SeekSpec {
 }
 
 fn bad_seek() -> String {
-    chilpa_i18n::t("Seek takes seconds or minutes:seconds, for example 1:30 or +30.")
+    crate::lang::t("Seek takes seconds or minutes:seconds, for example 1:30 or +30.")
 }
 
 fn seek_too_large() -> String {
-    chilpa_i18n::t("That seek position is too large.")
+    crate::lang::t("That seek position is too large.")
 }
 
 pub fn parse_seek(raw: &str) -> Result<SeekSpec, String> {
@@ -485,10 +485,10 @@ pub fn parse_seek(raw: &str) -> Result<SeekSpec, String> {
 
 fn run_seek(args: &[OsString]) -> i32 {
     if args.len() != 1 {
-        return fail(&chilpa_i18n::t("seek takes one time offset or position, for example seek +30 or seek 1:30."), 2);
+        return fail(&crate::lang::t("seek takes one time offset or position, for example seek +30 or seek 1:30."), 2);
     }
     let Some(raw) = args[0].to_str() else {
-        return fail(&chilpa_i18n::t("seek takes a text time, for example +30."), 2);
+        return fail(&crate::lang::t("seek takes a text time, for example +30."), 2);
     };
     let spec = match parse_seek(raw) {
         Ok(s) => s,
@@ -499,7 +499,7 @@ fn run_seek(args: &[OsString]) -> i32 {
         Err((why, code)) => return fail(&why, code),
     };
     let Some(item) = player.model().current.map(|id| id.0) else {
-        return fail(&chilpa_i18n::t("Nothing is playing"), 1);
+        return fail(&crate::lang::t("Nothing is playing"), 1);
     };
     let cmd = match spec {
         SeekSpec::RelativeMs(by_ms) => Cmd::SeekBy { item, by_ms },
@@ -512,7 +512,7 @@ fn run_seek(args: &[OsString]) -> i32 {
 }
 
 fn bad_volume() -> String {
-    chilpa_i18n::t("Volume takes a number from 0 to 100, or +N or -N.")
+    crate::lang::t("Volume takes a number from 0 to 100, or +N or -N.")
 }
 
 pub fn parse_volume(raw: &str, current: u8) -> Result<u8, String> {
@@ -524,17 +524,17 @@ pub fn parse_volume(raw: &str, current: u8) -> Result<u8, String> {
     }
     let value: i32 = trimmed.parse().map_err(|_| bad_volume())?;
     if !(0..=100).contains(&value) {
-        return Err(chilpa_i18n::t("Volume must be between 0 and 100."));
+        return Err(crate::lang::t("Volume must be between 0 and 100."));
     }
     Ok(value as u8)
 }
 
 fn run_volume(args: &[OsString]) -> i32 {
     if args.len() != 1 {
-        return fail(&chilpa_i18n::t("volume takes a number from 0 to 100, or +N or -N."), 2);
+        return fail(&crate::lang::t("volume takes a number from 0 to 100, or +N or -N."), 2);
     }
     let Some(raw) = args[0].to_str() else {
-        return fail(&chilpa_i18n::t("volume takes a number from 0 to 100."), 2);
+        return fail(&crate::lang::t("volume takes a number from 0 to 100."), 2);
     };
     if let Err(why) = parse_volume(raw, 50) {
         return fail(&why, 2);
@@ -559,11 +559,11 @@ fn run_volume(args: &[OsString]) -> i32 {
 
 fn run_queue(args: &[OsString]) -> i32 {
     if args.first().and_then(|a| a.to_str()) != Some("add") {
-        return fail(&chilpa_i18n::t("Use chiltuipa queue add FILE..."), 2);
+        return fail(&crate::lang::t("Use chiltuipa queue add FILE..."), 2);
     }
     let files: Vec<String> = args[1..].iter().filter_map(|a| a.to_str().map(String::from)).collect();
     if files.len() != args.len() - 1 || files.is_empty() {
-        return fail(&chilpa_i18n::t("queue add needs one or more audio files or folders."), 2);
+        return fail(&crate::lang::t("queue add needs one or more audio files or folders."), 2);
     }
     let checked = match chilpa_chiltuipa_open::check_paths(&files) {
         Ok(paths) => paths,
@@ -575,10 +575,10 @@ fn run_queue(args: &[OsString]) -> i32 {
     };
     let refs: Vec<String> = media.tracks.iter().map(|t| format!("path:{}", t.path)).collect();
     if refs.is_empty() {
-        return fail(&chilpa_i18n::t("No playable audio files were found."), 1);
+        return fail(&crate::lang::t("No playable audio files were found."), 1);
     }
     let Some((cmds, _)) = crate::player::client::plan_add(&refs, At::Later) else {
-        return fail(&chilpa_i18n::t("Nothing could be queued."), 1);
+        return fail(&crate::lang::t("Nothing could be queued."), 1);
     };
     let player = match connect_cli() {
         Ok(p) => p,
@@ -594,7 +594,7 @@ fn run_queue(args: &[OsString]) -> i32 {
 fn run_swarm(args: &[OsString]) -> i32 {
     let words: Vec<&str> = args.iter().filter_map(|a| a.to_str()).collect();
     if words.len() != args.len() {
-        return fail(&chilpa_i18n::t("swarm words must be text."), 2);
+        return fail(&crate::lang::t("swarm words must be text."), 2);
     }
     let typed = words.join(" ");
     let player = match connect_cli() {
@@ -609,7 +609,7 @@ fn run_swarm(args: &[OsString]) -> i32 {
     let baseline = PlaybackBaseline::capture(&app);
     if typed.trim().is_empty() {
         let Some(now) = model.now_playing.clone() else {
-            leave_err(app, &chilpa_i18n::t("Nothing is playing"), false, 1);
+            leave_err(app, &crate::lang::t("Nothing is playing"), false, 1);
         };
         let found = app
             .api
@@ -681,9 +681,9 @@ pub fn status_json(model: &Model, position_ms: u64) -> String {
 
 pub fn format_status_line(fmt: &str, model: &Model, position_ms: u64) -> String {
     let state = match model.transport.mode {
-        Mode::Playing => chilpa_i18n::t("Playing"),
-        Mode::Paused => chilpa_i18n::t("Paused"),
-        Mode::Stopped => chilpa_i18n::t("Stopped"),
+        Mode::Playing => crate::lang::t("Playing"),
+        Mode::Paused => crate::lang::t("Paused"),
+        Mode::Stopped => crate::lang::t("Stopped"),
     };
     let now = model.now_playing.as_ref();
     let title = now.map(|n| plain(&n.title, 200)).unwrap_or_default();
@@ -692,7 +692,7 @@ pub fn format_status_line(fmt: &str, model: &Model, position_ms: u64) -> String 
     let station = plain(&model.sound.station_name, 200);
     let position = clock_short(position_ms);
     let duration = clock_short(now.map_or(0, |n| n.duration_ms));
-    let volume = if model.sound.muted { chilpa_i18n::t("Muted") } else { format!("{}%", model.volume) };
+    let volume = if model.sound.muted { crate::lang::t("Muted") } else { format!("{}%", model.volume) };
     let output = plain(&model.sound.output, 200);
     let queue = model.queue.len().to_string();
     let mut out = String::with_capacity(fmt.len() + 32);
@@ -739,19 +739,19 @@ fn run_status(args: &[OsString]) -> i32 {
             Some("--watch") => watch = true,
             Some("--format") => {
                 let Some(val) = it.next().and_then(|v| v.to_str()) else {
-                    return fail(&chilpa_i18n::t("--format needs a value."), 2);
+                    return fail(&crate::lang::t("--format needs a value."), 2);
                 };
                 format = Some(val.to_string());
             }
             Some(s) if s.starts_with("--format=") => {
                 format = Some(s["--format=".len()..].to_string());
             }
-            Some(other) => return fail(&chilpa_i18n::t_args("Unknown status option {}.", &[&plain(other, 40)]), 2),
-            None => return fail(&chilpa_i18n::t("Status options must be text."), 2),
+            Some(other) => return fail(&crate::lang::t_args("Unknown status option {}.", &[&plain(other, 40)]), 2),
+            None => return fail(&crate::lang::t("Status options must be text."), 2),
         }
     }
     if json && format.is_some() {
-        return fail(&chilpa_i18n::t("--json and --format do not go together."), 2);
+        return fail(&crate::lang::t("--json and --format do not go together."), 2);
     }
     let player = match connect_cli() {
         Ok(p) => p,
@@ -794,7 +794,7 @@ fn run_status(_args: &[OsString]) -> i32 {
 
 fn run_playlist(args: &[OsString]) -> i32 {
     if args.first().and_then(|a| a.to_str()) != Some("new") {
-        return fail(&chilpa_i18n::t("Use chiltuipa playlist new NAME --rules '...'."), 2);
+        return fail(&crate::lang::t("Use chiltuipa playlist new NAME --rules '...'."), 2);
     }
     let mut name: Option<String> = None;
     let mut rules: Option<String> = None;
@@ -805,7 +805,7 @@ fn run_playlist(args: &[OsString]) -> i32 {
         match arg.to_str() {
             Some("--rules") => {
                 let Some(val) = it.next().and_then(|v| v.to_str()) else {
-                    return fail(&chilpa_i18n::t("--rules needs rules."), 2);
+                    return fail(&crate::lang::t("--rules needs rules."), 2);
                 };
                 rules = Some(val.to_string());
             }
@@ -813,29 +813,29 @@ fn run_playlist(args: &[OsString]) -> i32 {
             Some("--play") => play = true,
             Some("--output") => {
                 let Some(val) = it.next().and_then(|v| v.to_str()) else {
-                    return fail(&chilpa_i18n::t("--output needs a name."), 2);
+                    return fail(&crate::lang::t("--output needs a name."), 2);
                 };
                 output = Some(val.to_string());
             }
             Some(s) if s.starts_with("--output=") => output = Some(s["--output=".len()..].to_string()),
-            Some(s) if s.starts_with('-') => return fail(&chilpa_i18n::t_args("Unknown option {}.", &[&plain(s, 40)]), 2),
+            Some(s) if s.starts_with('-') => return fail(&crate::lang::t_args("Unknown option {}.", &[&plain(s, 40)]), 2),
             Some(s) => {
                 if name.is_some() {
-                    return fail(&chilpa_i18n::t("playlist new takes one playlist name and --rules '...'."), 2);
+                    return fail(&crate::lang::t("playlist new takes one playlist name and --rules '...'."), 2);
                 }
                 name = Some(s.to_string());
             }
-            None => return fail(&chilpa_i18n::t("Playlist arguments must be text."), 2),
+            None => return fail(&crate::lang::t("Playlist arguments must be text."), 2),
         }
     }
     let Some(name) = name else {
-        return fail(&chilpa_i18n::t("playlist new needs a name and --rules '...'."), 2);
+        return fail(&crate::lang::t("playlist new needs a name and --rules '...'."), 2);
     };
     let Some(rules) = rules else {
-        return fail(&chilpa_i18n::t("playlist new needs --rules '...'."), 2);
+        return fail(&crate::lang::t("playlist new needs --rules '...'."), 2);
     };
     if output.is_some() && !play {
-        return fail(&chilpa_i18n::t("--output on playlist new needs --play."), 2);
+        return fail(&crate::lang::t("--output on playlist new needs --play."), 2);
     }
     if play {
         #[cfg(unix)]
@@ -900,7 +900,7 @@ pub fn import_playlists(files: &[std::path::PathBuf]) -> ! {
     for file in files {
         let read = match api.reader() {
             Some(reader) => crate::app::playlist_files::read_file(file, &reader),
-            None => Err(chilpa_i18n::t("The library cannot be read")),
+            None => Err(crate::lang::t("The library cannot be read")),
         };
         match read.and_then(|import| import.keep(&mut api).map(|kept| (import, kept))) {
             Ok((import, (made, said))) => {
@@ -935,7 +935,7 @@ fn resolve_output_on(app: &mut crate::app::App, query: &str) -> Result<String, S
     app.output_name_command(query)?;
     pump_while(app, SETTLE, |a| a.output_pending());
     if app.output_pending() {
-        return Err(chilpa_i18n::t("The output did not answer in time."));
+        return Err(crate::lang::t("The output did not answer in time."));
     }
     app.take_output_verdict().unwrap_or_else(|| Ok(app.chosen_output_label()))
 }
@@ -959,7 +959,7 @@ fn parse_headless(args: &[OsString]) -> Result<HeadlessArgs, String> {
         let mut val = || -> Result<String, String> {
             it.next()
                 .and_then(|v| v.to_str().map(String::from))
-                .ok_or_else(|| chilpa_i18n::t_args("{} needs a value.", &[&plain(&arg.to_string_lossy(), 40)]))
+                .ok_or_else(|| crate::lang::t_args("{} needs a value.", &[&plain(&arg.to_string_lossy(), 40)]))
         };
         match arg.to_str() {
             Some("--stop") => out.stop = true,
@@ -973,34 +973,34 @@ fn parse_headless(args: &[OsString]) -> Result<HeadlessArgs, String> {
             Some(s) if s.starts_with("--output=") => out.output = Some(s["--output=".len()..].to_string()),
             Some("--") => {
                 for rest in it.by_ref() {
-                    out.files.push(rest.to_str().ok_or_else(|| chilpa_i18n::t("A name that is not text cannot be opened."))?.to_string());
+                    out.files.push(rest.to_str().ok_or_else(|| crate::lang::t("A name that is not text cannot be opened."))?.to_string());
                 }
             }
-            Some(s) if s.starts_with('-') => return Err(chilpa_i18n::t_args("Unknown headless option {}.", &[&plain(s, 40)])),
+            Some(s) if s.starts_with('-') => return Err(crate::lang::t_args("Unknown headless option {}.", &[&plain(s, 40)])),
             Some(word) => out.files.push(word.to_string()),
-            None => return Err(chilpa_i18n::t("A name that is not text cannot be opened.")),
+            None => return Err(crate::lang::t("A name that is not text cannot be opened.")),
         }
     }
     if out.stop && (out.play.is_some() || out.swarm.is_some() || out.radio.is_some() || out.output.is_some() || !out.files.is_empty()) {
-        return Err(chilpa_i18n::t("--stop does not go together with playback or output options."));
+        return Err(crate::lang::t("--stop does not go together with playback or output options."));
     }
     if out.play.is_some() && !out.files.is_empty() {
-        return Err(chilpa_i18n::t("--play takes words, not files: give the words in one piece, for example --play \"hip hop christmas\""));
+        return Err(crate::lang::t("--play takes words, not files: give the words in one piece, for example --play \"hip hop christmas\""));
     }
     if out.swarm.is_some() && !out.files.is_empty() {
-        return Err(chilpa_i18n::t("--swarm takes words, not files: give the words in one piece, for example --swarm \"ball and biscuit\""));
+        return Err(crate::lang::t("--swarm takes words, not files: give the words in one piece, for example --swarm \"ball and biscuit\""));
     }
     if out.play.is_some() && out.swarm.is_some() {
-        return Err(chilpa_i18n::t("--play and --swarm do not go together: --play chooses what fits the words, --swarm always starts a Song Swarm"));
+        return Err(crate::lang::t("--play and --swarm do not go together: --play chooses what fits the words, --swarm always starts a Song Swarm"));
     }
     if out.swarm.as_deref().is_some_and(|w| w.trim().is_empty()) {
-        return Err(chilpa_i18n::t("--swarm needs words to start from, for example --swarm \"ball and biscuit\""));
+        return Err(crate::lang::t("--swarm needs words to start from, for example --swarm \"ball and biscuit\""));
     }
     if out.radio.is_some() && !out.files.is_empty() {
-        return Err(chilpa_i18n::t("--radio takes a station address, not files"));
+        return Err(crate::lang::t("--radio takes a station address, not files"));
     }
     if out.radio.is_some() && (out.play.is_some() || out.swarm.is_some()) {
-        return Err(chilpa_i18n::t("--radio does not go together with --play or --swarm"));
+        return Err(crate::lang::t("--radio does not go together with --play or --swarm"));
     }
     if let Some(raw) = &out.radio {
         out.radio = Some(crate::radio::check_station_url(raw).map_err(|why| why.to_string())?);
@@ -1046,12 +1046,12 @@ fn run_headless(args: &[OsString]) -> i32 {
         let (build, _) = crate::player::identity();
         let (text, code) = match crate::player::start::stop(&paths, &build, Duration::from_secs(5)) {
             crate::player::start::Stopped::Nobody => (crate::player::start::nothing_playing(), 0),
-            crate::player::start::Stopped::Gone => (chilpa_i18n::t("The music has stopped."), 0),
+            crate::player::start::Stopped::Gone => (crate::lang::t("The music has stopped."), 0),
             crate::player::start::Stopped::Terminated | crate::player::start::Stopped::Killed => {
-                (chilpa_i18n::t("The music has stopped (the player did not answer and was ended)."), 0)
+                (crate::lang::t("The music has stopped (the player did not answer and was ended)."), 0)
             }
-            crate::player::start::Stopped::Still => (chilpa_i18n::t("chiltuipa: the player did not end within 5 seconds."), 1),
-            crate::player::start::Stopped::Failed(why) => (chilpa_i18n::t_args("chiltuipa: {}", &[&why]), 1),
+            crate::player::start::Stopped::Still => (crate::lang::t("chiltuipa: the player did not end within 5 seconds."), 1),
+            crate::player::start::Stopped::Failed(why) => (crate::lang::t_args("chiltuipa: {}", &[&why]), 1),
         };
         let _ = write_line(&clean_line(&text));
         return code;
@@ -1061,7 +1061,7 @@ fn run_headless(args: &[OsString]) -> i32 {
         Err(why) => return fail(&why, 2),
     };
     if matches!(open_target, Some(chilpa_chiltuipa_open::Target::Link(_))) {
-        return fail(&chilpa_i18n::t("headless cannot open links; give a file, folder, --play, --swarm or --radio."), 2);
+        return fail(&crate::lang::t("headless cannot open links; give a file, folder, --play, --swarm or --radio."), 2);
     }
     let (player, started_player) = match connect_or_start_player() {
         Ok(pair) => pair,
@@ -1084,7 +1084,7 @@ fn run_headless(args: &[OsString]) -> i32 {
             Outcome::Nothing(why) => leave_err(app, &why, started_player, 1),
             Outcome::Ask(options) => {
                 let choices: Vec<String> = options.into_iter().map(|o| o.label).collect();
-                let msg = chilpa_i18n::t_args("More than one match for \"{}\": {}.", &[&plain(words, 40), &choices.join(", ")]);
+                let msg = crate::lang::t_args("More than one match for \"{}\": {}.", &[&plain(words, 40), &choices.join(", ")]);
                 leave_err(app, &msg, started_player, 1);
             }
             outcome => {
@@ -1135,7 +1135,7 @@ fn run_headless(args: &[OsString]) -> i32 {
         let line = if app.remote_playing() {
             describe_playing(&app, None, &out)
         } else {
-            chilpa_i18n::t_args("Using {}.", &[&plain(&out, 60)])
+            crate::lang::t_args("Using {}.", &[&plain(&out, 60)])
         };
         finish_app(app, None, &line);
     }

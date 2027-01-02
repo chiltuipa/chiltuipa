@@ -82,7 +82,7 @@ fn enter_when(wait: bool) -> Result<ProfileLock, String> {
     let root = data.join("chiltuipa").join("profile");
     // The lock first: a second program on this profile must not touch it.
     let lock = if wait { lock_when_free(&root)? } else { lock_at(&root)? };
-    sync(&config.join(NAME), &root.join("config").join(NAME)).map_err(|e| chilpa_i18n::t_args("chiltuipa: its own settings could not be made: {}", &[&e.to_string()]))?;
+    sync(&config.join(NAME), &root.join("config").join(NAME)).map_err(|e| crate::lang::t_args("chiltuipa: its own settings could not be made: {}", &[&e.to_string()]))?;
     let _ = REAL_CONFIG.set(config);
     std::env::set_var("XDG_CONFIG_HOME", root.join("config"));
     Ok(lock)
@@ -116,7 +116,7 @@ pub fn enter_window_once() -> Result<(), String> {
 /// player's `listenlist.json`, `queue.json` and `sounding.json` stay as they are. This never calls
 /// `set_keep_queue(false)`, which would delete those files. The profile lock is the player's alone: not taken here.
 pub fn enter_window() -> Result<(), String> {
-    let made = |e: io::Error| chilpa_i18n::t_args("chiltuipa: the window's settings could not be made: {}", &[&e.to_string()]);
+    let made = |e: io::Error| crate::lang::t_args("chiltuipa: the window's settings could not be made: {}", &[&e.to_string()]);
     let (data, config) = (base("XDG_DATA_HOME", platform::data_base).map_err(made)?, base("XDG_CONFIG_HOME", platform::config_base).map_err(made)?);
     let player = data.join("chiltuipa").join("profile");
     let root = player.join("window");
@@ -231,14 +231,14 @@ impl chilpa_chiltuipa_remote::local::HoldsProfileLock for ProfileLock {}
 
 /// What a second chiltuipa on one profile is told; it says nothing of Chilpa or a window.
 pub fn already_running() -> String {
-    chilpa_i18n::t("Chiltuipa is already running in another terminal. Close it there with :qa.")
+    crate::lang::t("Chiltuipa is already running in another terminal. Close it there with :qa.")
 }
 
 /// What a second chiltuipa on one profile is told when the holder's process id is known.
 pub fn already_running_for(pid: Option<u32>) -> String {
     let Some(pid) = pid else { return already_running() };
     let end = if cfg!(windows) { format!("taskkill /PID {pid}") } else { format!("kill {pid}") };
-    chilpa_i18n::t_args(
+    crate::lang::t_args(
         "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}",
         &[&pid.to_string(), &end],
     )
@@ -248,7 +248,7 @@ pub fn is_already_running(why: &str) -> bool {
     if why == already_running() {
         return true;
     }
-    let template = chilpa_i18n::t(
+    let template = crate::lang::t(
         "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}",
     );
     let prefix = template.split("{}").next().unwrap_or("");
@@ -293,9 +293,9 @@ fn lock_when_free(root: &Path) -> Result<ProfileLock, String> {
 /// The lock on one profile folder: the system's own lock on a file (a flock on Unix), which needs no session bus and
 /// goes with the process, however it ends.
 pub fn lock_at(root: &Path) -> Result<ProfileLock, String> {
-    private_dirs(root).map_err(|why| chilpa_i18n::t_args("chiltuipa: {} cannot be made: {}", &[&root.display().to_string(), &why.to_string()]))?;
+    private_dirs(root).map_err(|why| crate::lang::t_args("chiltuipa: {} cannot be made: {}", &[&root.display().to_string(), &why.to_string()]))?;
     let mut file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(root.join("running"))
-        .map_err(|why| chilpa_i18n::t_args("chiltuipa: its lock cannot be opened: {}", &[&why.to_string()]))?;
+        .map_err(|why| crate::lang::t_args("chiltuipa: its lock cannot be opened: {}", &[&why.to_string()]))?;
     if file.try_lock().is_err() {
         return Err(already_running_for(read_holder_pid(&holder_file(root))));
     }
