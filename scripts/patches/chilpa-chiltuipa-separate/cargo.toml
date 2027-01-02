@@ -1,0 +1,7 @@
+
+# chiltuipa: the voice separator is nearly all arithmetic; unoptimized its tests take many times as long.
+[profile.dev.package.chilpa-chiltuipa-separate]
+opt-level = 3
+
+[profile.dev.package.matrixmultiply]
+opt-level = 3

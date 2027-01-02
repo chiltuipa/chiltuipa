@@ -1,0 +1,19 @@
+[package]
+name = "chilpa-chiltuipa-separate"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Voice and music separator behind an exchangeable interface, with Spleeter 2-stems as its first model. Plain stereo samples in, voice and music out; no files, no network, no terminal code."
+# Named like Chilpa's crates so that Chilpa could take it as it is; it is not Chilpa's and is never published.
+publish = false
+
+[dependencies]
+# Matrix multiplication for the U-Net convolutions; pure Rust, MIT/Apache-2.0, MSRV 1.75.0, only transitive dep rawpointer.
+matrixmultiply = "0.3.11"
+# The checksum of the model file: only the one file this crate knows is read. Already in the lock through chilpa-api.
+sha2 = "0.10"
+
+[dev-dependencies]
+# Property tests (any samples, rates, cancellations and malformed models). Already in the lock through chilpa-chiltuipa-copies.
+proptest = { version = "1", default-features = false, features = ["std"] }

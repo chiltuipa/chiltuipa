@@ -1,0 +1,2 @@
+type: Added
+Internal preparation for DJ mode: a standalone voice and music separator library (`chilpa-chiltuipa-separate`) running Spleeter 2-stems on the CPU with fp16 weights, exact reconstruction (`voice + music = input`), cancellation, and an exchangeable interface for future models. Nothing uses it yet; outside DJ mode nothing changes (part of [#518](https://github.com/chiltuipa/chiltuipa/issues/518)).

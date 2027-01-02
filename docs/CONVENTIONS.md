@@ -31,7 +31,7 @@ Where today's code does not yet follow a rule, [conventions-deviations.md](conve
 
 **Playback is shielded.** Sound cards, DACs, exclusive output and native DSD are Chilpa's work and Chilpa's to test. Nothing here changes a path listed in [`tools/lint/playback-shield-paths.txt`](https://github.com/vicrodh/chilpa/blob/13cd9b4be0fd343bddad79946e54d919532e84f4/tools/lint/playback-shield-paths.txt) (the core, audio, decode, DSD, SACD, CD and stream crates, the device backends and several vendored decoders). A change there needs two independent reviews and a listening test on a real DAC, and this project does not make it. Playback is reached only through `chilpa-api`.
 
-**Python.** Chilpa's lint, i18n and release scripts are Python. They are Chilpa's to run; this project runs them unmodified and writes no Python of its own (this project's rule).
+**Python.** Chilpa's lint, i18n and release scripts are Python. They are Chilpa's to run; this project runs them unmodified and writes no Python of its own (this project's rule). Exception: `scripts/convert-spleeter.py` and `scripts/verify-spleeter.py` are development-time tools only, used to convert Deezer's TensorFlow v1 Spleeter 2-stems checkpoint into the `CSPL` format and dump reference arrays; they are not shipped in the product and do not run in CI.
 
 ## Commits, branches and pull requests
 
