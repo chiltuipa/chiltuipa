@@ -260,6 +260,14 @@ mod tests {
     }
 
     #[test]
+    fn bars_of_two_that_only_the_model_hears_are_less_sure() {
+        let (beats, bass) = drums(|_| 0.1);
+        let bars = heard(&beats, &bass, |i| if i % 2 == 0 { 8.0 } else { -8.0 });
+        assert_eq!(bars.places, [1, 2].repeat(12));
+        assert!(bars.certainty.iter().all(|c| *c == 0.6), "{:?}", bars.certainty);
+    }
+
+    #[test]
     fn a_drum_that_sounds_alike_on_every_beat_makes_no_bar_of_two() {
         for seconds in [0.1, 0.4] {
             let (beats, bass) = drums(|_| seconds);

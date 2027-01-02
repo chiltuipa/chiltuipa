@@ -232,6 +232,21 @@ fn a_bare_beginning_lies_under_the_end() {
     assert!(!matches!(between(&old().song(), &other.song(), &[]).why, Reason::BareBeginning { .. }));
 }
 
+/// Drums from the first sound on, a little quieter than the loud parts, whose place in the bar is not known: not in the
+/// whole song, or only at its beginning. That is no bare beginning, and nothing may be laid over it as if it were one.
+#[test]
+fn drums_whose_first_beat_is_not_known_are_no_bare_beginning() {
+    for unknown in [usize::MAX, 16] {
+        let mut next = new().song();
+        for level in next.notes.level.iter_mut().flatten().take(150) { *level -= 5.0; }
+        for beat in next.notes.beats.iter_mut().flatten().take(unknown) { (beat.place, beat.certainty) = (0, 0.8); }
+        for last in [None, Some(Kind::CleanCut), Some(Kind::BassHandover), Some(Kind::EchoAndDrop)] {
+            let plan = between(&old().song(), &next, last.as_slice());
+            assert!(!matches!(plan.why, Reason::BareBeginning { .. }), "{unknown}, {last:?}: {plan:?}");
+        }
+    }
+}
+
 #[test]
 fn a_song_that_fades_out_does_it_by_itself() {
     let made = Made { ending: EndingKind::Fade, after_voice: 0, ..old() };

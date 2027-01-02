@@ -133,6 +133,9 @@ impl<'a> Known<'a> {
     /// The first beat of the bar that the song begins on or right behind.
     pub fn first_downbeat(&self) -> Option<f64> { self.beats.iter().find(|b| b.1 == 1).map(|b| b.0) }
 
+    /// The first beat that is the first of a bar, or may be: a beat whose place is not known is there all the same.
+    pub fn first_full_beat(&self) -> Option<f64> { self.beats.iter().find(|b| b.1 <= 1).map(|b| b.0) }
+
     /// What is heard before the first beat of a bar, when that is less than a bar: 0 when nothing is known.
     pub fn upbeat(&self) -> f64 {
         let Some(down) = self.first_downbeat() else { return 0.0 };
