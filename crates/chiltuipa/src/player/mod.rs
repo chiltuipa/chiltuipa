@@ -186,7 +186,7 @@ pub mod process {
         Err(super::unavailable())
     }
 
-    pub fn go_on(_: Ready, _: chilpa_api::Chilpa, _: Option<crate::media::Media>, _: crate::station::RadioState, _: super::front::Front, _: &std::sync::atomic::AtomicBool) -> ! {
+    pub fn go_on(_: Ready, _: chilpa_api::Chilpa, _: Option<crate::media::Media>, _: crate::station::RadioState, _: crate::dj::Dj, _: super::front::Front, _: &std::sync::atomic::AtomicBool) -> ! {
         std::process::exit(2)
     }
 }

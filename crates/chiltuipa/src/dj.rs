@@ -12,13 +12,15 @@
 //!   the next song's file or by the rest of its own song.
 //! - Nothing is trusted to be as it was: before every step the queue is compared with what was put there. When somebody
 //!   changed it, all that has not sounded yet is put back as the listener had it, and it is planned anew.
+//! - The order is the listener's too. A song that was moved up because of its tempo is written down with the songs it
+//!   went past, and goes back behind them when it has not sounded by the time the mix is put back.
 //! - Only songs that were in the queue already come into it again, so a rule about what may play holds as before.
 //! - The files are in a folder of this run that is locked. What a run that was killed left in a saved queue is put back
 //!   when the next one starts.
 
 use chilpa_api::{Chilpa, Repeat, TrackEntry, TrackRow};
 use chilpa_chiltuipa_dj_models::{load, Model};
-use chilpa_chiltuipa_dj_stream::set::{BeatsModel, Entry, Made, Models, SetMaker, Sound, VoicesModel};
+use chilpa_chiltuipa_dj_stream::set::{BeatsModel, BEATS_THREAD, Entry, Made, Models, SetMaker, Sound, VoicesModel};
 use chilpa_chiltuipa_dj_stream::SampleOut;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -40,6 +42,7 @@ pub const KEY: &str = "dj";
 /// The name of the list, in the folder of a run, that says which song each file stands for.
 const LIST: &str = "songs.json";
 const LOCK: &str = "lock";
+const THREAD: &str = "dj";
 /// These hold more than one song or no samples the mixer can read.
 const PLAYED_AS_THEY_ARE: &[&str] = &["cue", "iso", "dsf", "dff", "m3u", "m3u8", "pls", "mid", "midi", "mod", "xm", "it", "s3m"];
 
@@ -88,6 +91,18 @@ struct Mixed {
 impl Mixed {
     fn is_at(&self, index: usize) -> bool { self.song == index || self.tail == Some(index) }
 }
+
+/// A song that was moved up because its tempo fits, and has not sounded yet.
+struct Moved {
+    place: usize,
+    song: String,
+    /// The songs that stood before it, in their order.
+    over: Vec<String>,
+}
+
+/// What a run writes down beside its files: the song each file stands for, and the songs moved up with those they went
+/// past, in the order that was done.
+type Notes = (HashMap<String, String>, Vec<(String, Vec<String>)>);
 
 /// What the thread was asked for.
 struct Asked {
@@ -166,6 +181,7 @@ pub struct Dj {
     asked: Option<Asked>,
     /// In the order they play. The first may be playing; of the ones behind it nothing has sounded.
     mixed: Vec<Mixed>,
+    moved: Vec<Moved>,
     /// Songs that are played as they are, by their path.
     as_they_are: HashSet<String>,
     sound: Option<Sound>,
@@ -306,10 +322,20 @@ impl Dj {
         if let Some(tail) = self.mixed.iter().find(|m| m.song == playing).and_then(|m| m.tail) { take_out(api, tail); }
     }
 
+    /// Before the row with this key is played because somebody chose it. A file of ours can begin with the end of the song
+    /// before it, which then must not sound: the listener's song goes back into its place. The key of the row to play.
+    pub fn before_play(&mut self, api: &mut Chilpa, key: &str) -> String {
+        let playing = api.now_playing().index;
+        let Some(place) = place_of(key).filter(|place| key_of(api, *place).as_deref() == Some(key)) else { return key.to_string() };
+        let Some(song) = self.mixed.iter().find(|m| m.change && m.is_at(place) && !m.is_at(playing)).map(|m| m.song) else { return key.to_string() };
+        let back = self.start_over(api).into_iter().find(|(file, _)| *file == song);
+        back.and_then(|(_, own)| key_of(api, own)).unwrap_or_else(|| key.to_string())
+    }
+
     /// The program ends: the queue that is saved has the songs of the listener and nothing of ours.
     pub fn leave(&mut self, api: &mut Chilpa) {
         (self.on, self.worker, self.asked) = (false, None, None);
-        self.number += 1;
+        self.start_over(api);
         if let Some(folder) = self.folder.take() {
             if !self.mixed.is_empty() {
                 api.stop();
@@ -351,18 +377,15 @@ impl Dj {
 
     /// Compares the queue with what was put there.
     fn look_at_queue(&mut self, api: &mut Chilpa) -> bool {
-        // Another queue plays: in the one that waits nothing of ours may be left.
-        let same = |m: &Mixed| api.queue_paths().get(m.song).is_some_and(|path| m.made.song.file == Path::new(path));
-        if !self.mixed.iter().all(same) {
-            self.forget();
-            if let Some(folder) = &self.folder { put_back_everywhere(api, &folder.path); }
-            self.clean();
-            return true;
-        }
+        if self.let_queue_go(api) { return true; }
         let playing = api.now_playing().index;
         let order = api.queue_order();
         let mut changed = false;
 
+        // A song that sounds stays where it was heard.
+        let waiting = self.moved.len();
+        self.moved.retain(|m| m.place != playing && order.contains(&m.place));
+        if self.moved.len() != waiting { self.write_down(&[], ""); }
         // What has sounded is the listener's song again.
         while let Some(at) = self.mixed.iter().position(|m| !m.is_at(playing) && !order.contains(&m.song) && !is_out(api, m.song)) {
             let mixed = self.mixed.remove(at);
@@ -392,6 +415,19 @@ impl Dj {
         changed
     }
 
+    /// When another queue plays: in the one that waits nothing of ours may be left. False when it is still the same.
+    fn let_queue_go(&mut self, api: &mut Chilpa) -> bool {
+        let same = |m: &Mixed| api.queue_paths().get(m.song).is_some_and(|path| m.made.song.file == Path::new(path));
+        if self.mixed.iter().all(same) { return false; }
+        self.forget();
+        if let Some(folder) = &self.folder { put_back_everywhere(api, &folder.path); }
+        self.mixed.clear();
+        self.moved.clear();
+        self.write_down(&[], "");
+        self.clean();
+        true
+    }
+
     /// Nothing that is under way is wanted any more.
     fn forget(&mut self) {
         self.number += 1;
@@ -400,13 +436,20 @@ impl Dj {
         if let Some(worker) = &self.worker { worker.stop.store(true, Ordering::Relaxed); }
     }
 
-    /// Puts back what has not sounded yet. The song that plays goes on to its own end.
-    fn start_over(&mut self, api: &mut Chilpa) {
+    /// Puts back what has not sounded yet, in the listener's order. The song that plays goes on to its own end. The places
+    /// of the files that went, each with that of the song that is there again.
+    fn start_over(&mut self, api: &mut Chilpa) -> Vec<(usize, usize)> {
+        if self.let_queue_go(api) { return Vec::new(); }
         self.forget();
         let playing = api.now_playing().index;
         let (now, later): (Vec<Mixed>, Vec<Mixed>) = std::mem::take(&mut self.mixed).into_iter().partition(|m| m.is_at(playing));
         self.mixed = now;
-        for mixed in &later { put_back(api, mixed); }
+        let back = later.iter().filter_map(|mixed| Some((mixed.song, put_back(api, mixed)?))).collect();
+        if !self.moved.is_empty() {
+            let moved: Vec<_> = std::mem::take(&mut self.moved).into_iter().map(|m| (m.song, m.over)).collect();
+            if let Some(active) = active_queue(api) { back_in_order(api, active, &moved, Some(playing)); }
+            self.write_down(&[], "");
+        }
         if let Some(current) = self.mixed.first_mut().filter(|m| m.song == playing) {
             let rest = current.made.tail.as_ref().map(|part| part.file.display().to_string());
             match (rest, current.tail.filter(|tail| !is_out(api, *tail))) {
@@ -417,6 +460,7 @@ impl Dj {
             }
         }
         self.clean();
+        back
     }
 
     /// Asks for the next file when none is ready and there is something to make it from.
@@ -424,6 +468,8 @@ impl Dj {
         if !self.on || self.asked.is_some() || self.worker.is_none() { return; }
         let now = api.now_playing();
         let (playing, path) = (now.index, now.path.clone());
+        // Too late for a file, or nobody knows when the song ends: what is written would be thrown away again.
+        if now.total_seconds - now.seconds < TOO_LATE { return; }
         if !now.playing || now.live || path.is_empty() || api.stop_after().is_some() { return; }
         if self.mixed.iter().any(|m| !m.is_at(playing)) { return; }
         let current = self.mixed.first();
@@ -491,7 +537,7 @@ impl Dj {
         };
         match done {
             Done::Made { made, next, .. } => {
-                if let Err(made) = self.put_in(api, &asked, *made, next.and_then(|n| usize::try_from(n).ok())) {
+                if let Err(made) = self.put_in(api, &asked, made, next.and_then(|n| usize::try_from(n).ok())) {
                     remove_files(&made);
                     // The thread is a song further than the queue: the change out of this one is lost.
                     if let Some(current) = self.mixed.first_mut() { current.next = None; }
@@ -519,7 +565,7 @@ impl Dj {
     }
 
     /// Puts the files of a song in its place. Gives them back when the music has gone on in the meantime.
-    fn put_in(&mut self, api: &mut Chilpa, asked: &Asked, made: Made, next: Option<usize>) -> Result<(), Made> {
+    fn put_in(&mut self, api: &mut Chilpa, asked: &Asked, made: Box<Made>, next: Option<usize>) -> Result<(), Box<Made>> {
         let now = api.now_playing();
         let (playing, left) = (now.index, now.total_seconds - now.seconds);
         let order = api.queue_order();
@@ -530,8 +576,16 @@ impl Dj {
         if !(in_time && in_place) || api.stop_after() == Some(playing) { return Err(made); }
 
         let files: Vec<String> = [Some(&made.song), made.tail.as_ref()].into_iter().flatten().map(|part| part.file.display().to_string()).collect();
+        // The listener may have taken it out since.
+        let next = next.filter(|next| order.contains(next));
+        let went_up = next.and_then(|next| moved_up(api, &order, asked.song, next));
+        let moves = self.moved.len();
+        self.moved.extend(went_up);
         self.write_down(&files, &asked.row.path);
-        let Some(song) = add(api, &files) else { return Err(made) };
+        let Some(song) = add(api, &files) else {
+            self.moved.truncate(moves);
+            return Err(made);
+        };
         let tail = made.tail.as_ref().map(|_| song + 1);
         let rest = self.mixed.first().and_then(|m| m.tail).filter(|tail| *tail != playing);
         // The rest of the song that plays goes only when what follows in its place is there.
@@ -544,25 +598,27 @@ impl Dj {
         }
         if api.stop_after() == Some(asked.song) { api.set_stop_after(Some(song)); }
         take_out(api, asked.song);
-        self.mixed.push(Mixed { song, tail, made, row: asked.row.clone(), next, behind: asked.behind, change: asked.change });
+        for moved in self.moved.iter_mut().filter(|m| m.place == asked.song) { moved.place = song; }
+        self.mixed.push(Mixed { song, tail, made: *made, row: asked.row.clone(), next, behind: asked.behind, change: asked.change });
         Ok(())
     }
 
-    /// Writes down which song the files stand for, before they are in a queue that Chilpa saves.
+    /// Writes down which song the files stand for and which songs are moved up, before a queue that Chilpa saves is so.
     fn write_down(&self, files: &[String], song: &str) {
         let Some(folder) = &self.folder else { return };
         let list = folder.path.join(LIST);
-        let mut songs = read_list(&list);
+        let (mut songs, _) = read_list(&list);
         songs.retain(|file, _| Path::new(file).exists());
         songs.extend(files.iter().map(|file| (file.clone(), song.to_string())));
-        let _ = serde_json::to_vec(&songs).map(|text| std::fs::write(list, text));
+        let moved: Vec<_> = self.moved.iter().map(|m| (&m.song, &m.over)).collect();
+        let _ = serde_json::to_vec(&(songs, moved)).map(|text| std::fs::write(list, text));
     }
 
     /// Deletes the files nothing in the queue needs.
     fn clean(&self) {
         let Some(folder) = &self.folder else { return };
         let used: HashSet<&Path> = self.mixed.iter().flat_map(|m| [Some(&m.made.song), m.made.tail.as_ref()]).flatten().map(|part| part.file.as_path()).collect();
-        for file in read_list(&folder.path.join(LIST)).keys().map(Path::new) {
+        for file in read_list(&folder.path.join(LIST)).0.keys().map(Path::new) {
             if !used.contains(file) && file.starts_with(&folder.path) { let _ = std::fs::remove_file(file); }
         }
     }
@@ -652,10 +708,40 @@ fn arrange(api: &mut Chilpa, places: &[usize]) {
     }
 }
 
-/// The listener's song takes the place of our files. When the listener took ours out, the song stays out.
-fn put_back(api: &mut Chilpa, mixed: &Mixed) {
+/// What is written down when the song at `next` goes up to just behind the one at `front`; `None` when it stands there.
+fn moved_up(api: &Chilpa, order: &[usize], front: usize, next: usize) -> Option<Moved> {
+    let path = |place: &usize| api.queue_paths().get(*place).cloned();
+    let over: Vec<String> = order.iter().skip_while(|i| **i != front).skip(1).take_while(|i| **i != next).filter_map(path).collect();
+    Some(Moved { place: next, song: path(&next)?, over }).filter(|m| !m.over.is_empty())
+}
+
+/// Songs that were moved up go back behind those they went past, in the queue `id` and behind the row at `behind`. The
+/// last one goes first. One that does not stand before such a song any more was moved by the listener, and stays.
+fn back_in_order(api: &mut Chilpa, id: u64, moved: &[(String, Vec<String>)], behind: Option<usize>) {
+    let (rows, keys) = api.listen_rows(id, "", true);
+    let songs = rows.into_iter().zip(keys).filter_map(|(row, key)| match row {
+        TrackEntry::Track(row) => Some((row.path, key)),
+        TrackEntry::Header(_) => None,
+    });
+    let mut songs: Vec<(String, String)> = songs.collect();
+    if let Some(at) = songs.iter().position(|(_, key)| behind.is_some() && place_of(key) == behind) { songs.drain(..=at); }
+    for (song, over) in moved.iter().rev() {
+        let went_past = |pair: &[(String, String)]| matches!(pair, [a, b] if a.0 == *song && over.contains(&b.0));
+        let Some(at) = songs.windows(2).position(went_past) else { continue };
+        let mut over = over.clone();
+        let past = songs.iter().skip(at + 1).take_while(|(path, _)| over.iter().position(|o| o == path).map(|n| over.swap_remove(n)).is_some()).count();
+        let (Some((_, key)), Some((_, last))) = (songs.get(at), songs.get(at + past)) else { continue };
+        if !api.listen_row_action(key, "move", last) { continue; }
+        if let Some(part) = songs.get_mut(at..=at + past) { part.rotate_left(1); }
+    }
+}
+
+/// The listener's song takes the place of our files, and its place is told. When the listener took ours out, it stays out.
+fn put_back(api: &mut Chilpa, mixed: &Mixed) -> Option<usize> {
+    let mut back = None;
     if !is_out(api, mixed.song) {
-        if let Some(place) = add(api, std::slice::from_ref(&mixed.row.path)) {
+        back = add(api, std::slice::from_ref(&mixed.row.path));
+        if let Some(place) = back {
             if let (Some(key), Some(target)) = (key_of(api, place), key_of(api, mixed.song)) {
                 api.listen_row_action(&key, "move", &target);
                 // It went before ours. When nothing plays, the queue may stand at ours and then goes on with what is behind it.
@@ -666,18 +752,20 @@ fn put_back(api: &mut Chilpa, mixed: &Mixed) {
         take_out(api, mixed.song);
     }
     if let Some(tail) = mixed.tail { take_out(api, tail); }
+    back
 }
 
-/// Puts the listener's songs in place of the files in `folder`, in every queue there is. For a queue that does not play.
+/// Puts the listener's songs in place of the files in `folder` and in their order, in every queue that has any. For a queue that does not play.
 fn put_back_everywhere(api: &mut Chilpa, folder: &Path) {
-    let songs = read_list(&folder.join(LIST));
+    let (songs, moved) = read_list(&folder.join(LIST));
     let ours = |path: &str| Path::new(path).starts_with(folder);
     let lists: serde_json::Value = serde_json::from_str(&api.listen_json()).unwrap_or_default();
     let ids: Vec<u64> = lists["tabs"].as_array().into_iter().flatten().filter_map(|tab| tab["id"].as_str()?.parse().ok()).collect();
     for id in ids {
         let mut before = String::new();
         // Every round takes one row out.
-        for _ in 0..api.listen_paths(id).iter().filter(|path| ours(path)).count() {
+        let files = api.listen_paths(id).iter().filter(|path| ours(path)).count();
+        for _ in 0..files {
             let find = |api: &mut Chilpa, want: &dyn Fn(&str) -> bool| {
                 let (rows, keys) = api.listen_rows(id, "", true);
                 let mut found = rows.into_iter().zip(keys).filter_map(|(row, key)| match row {
@@ -709,10 +797,11 @@ fn put_back_everywhere(api: &mut Chilpa, folder: &Path) {
                 if !api.listen_row_action(&key, "remove", "") { break; }
             }
         }
+        if files > 0 && !moved.is_empty() { back_in_order(api, id, &moved, None); }
     }
 }
 
-fn read_list(list: &Path) -> HashMap<String, String> {
+fn read_list(list: &Path) -> Notes {
     std::fs::read(list).ok().and_then(|text| serde_json::from_slice(&text).ok()).unwrap_or_default()
 }
 
@@ -740,16 +829,26 @@ fn new_folder() -> std::io::Result<Folder> {
     Ok(Folder { path, spent: AtomicBool::new(false), _lock: lock })
 }
 
+/// Whether this thread is the one of DJ mode or works for it. A panic there is caught and only ends DJ mode, so it is no
+/// reason to restore the terminal (the program's panic hook asks).
+pub fn at_work() -> bool {
+    std::thread::current().name().is_some_and(|name| name == THREAD || name == BEATS_THREAD)
+}
+
+/// Starts the thread. A fault in the work ends it and nothing else.
+fn start_thread(work: impl FnOnce() + Send + 'static) -> std::io::Result<std::thread::JoinHandle<()>> {
+    std::thread::Builder::new().name(THREAD.to_string()).spawn(move || {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
+    })
+}
+
 fn start_worker(folder: Arc<Folder>) -> std::io::Result<Worker> {
     let (jobs, waiting) = channel();
     let (told, done) = channel();
     let (stop, quit) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
     let worker = Worker { jobs, done, stop: stop.clone(), quit: quit.clone() };
-    std::thread::Builder::new().name("dj".to_string()).spawn(move || {
-        // A fault in here ends the thread. Its channel is closed then, and the music goes on without it.
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&folder.path, &waiting, &told, &stop, &quit)));
-        drop(folder);
-    })?;
+    // After a fault its channel is closed, and the music goes on without it.
+    start_thread(move || work(&folder.path, &waiting, &told, &stop, &quit))?;
     Ok(worker)
 }
 
@@ -809,5 +908,25 @@ fn make(set: &mut SetMaker, number: u64, song: u64, before: Option<PathBuf>, beg
     match set.make(next) {
         Ok(made) => Done::Made { number, made: Box::new(made), next: place },
         Err(why) => Done::Failed { number, why: why.to_string() },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fault_in_the_thread_is_none_of_the_terminal() {
+        // The hook of the program asks the same question before it restores the terminal.
+        let faults = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (seen, before) = (faults.clone(), std::panic::take_hook());
+        std::panic::set_hook(Box::new(move |panic| {
+            if panic.payload_as_str() == Some("a fault of this test") { seen.lock().unwrap().push(at_work()); } else { before(panic); }
+        }));
+        let ended = start_thread(|| panic!("a fault of this test")).unwrap().join();
+        let other = std::thread::spawn(|| panic!("a fault of this test")).join();
+        let _ = std::panic::take_hook();
+        assert!(ended.is_ok() && other.is_err() && !at_work());
+        assert_eq!(*faults.lock().unwrap(), [true, false]);
     }
 }

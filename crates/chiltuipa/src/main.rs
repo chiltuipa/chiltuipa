@@ -413,7 +413,7 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
     let restore = Restore;
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic| {
-        if chiltuipa::source_icon::making() { return; }
+        if chiltuipa::source_icon::making() || chiltuipa::dj::at_work() { return; }
         put_back();
         hook(panic);
         if CLIENT.load(Ordering::Relaxed) {

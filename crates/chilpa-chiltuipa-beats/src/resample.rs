@@ -61,7 +61,7 @@ pub(crate) fn resample_range(
                 for (t, dst) in out.chunks_mut(chunk).enumerate() {
                     let s = out_start + t * chunk;
                     let poly = &poly;
-                    scope.spawn(move || poly.run(samples, s, dst));
+                    crate::spawn(scope, move || poly.run(samples, s, dst));
                 }
             });
         }
@@ -95,7 +95,7 @@ pub(crate) fn resample_range(
         std::thread::scope(|scope| {
             for (t, dst) in out.chunks_mut(chunk).enumerate() {
                 let s = out_start + t * chunk;
-                scope.spawn(move || eval_chunk(s, dst));
+                crate::spawn(scope, move || eval_chunk(s, dst));
             }
         });
     }

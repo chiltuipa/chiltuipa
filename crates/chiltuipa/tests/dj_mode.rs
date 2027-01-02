@@ -7,7 +7,7 @@ mod flac;
 use chilpa_api::Chilpa;
 use chilpa_chiltuipa_dj_stream::set::{Entry, Made, Models, SetMaker, Sound};
 use chilpa_chiltuipa_dj_stream::SampleOut;
-use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd};
+use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd, QueueCmd};
 use chiltuipa::dj::Dj;
 use common::Room;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -32,6 +32,40 @@ fn song(dir: &Path, name: &str, seconds: f64, hz: f64, loud: f64) -> String {
     let path = dir.join(name);
     std::fs::write(&path, flac::encode(&[tone(loud), tone(loud * 0.7)], RATE, 16)).unwrap();
     path.display().to_string()
+}
+
+/// A drum on every beat and a low one on the first of the bar, over a soft tone: a tempo that can be found without a model.
+fn beats(dir: &Path, name: &str, seconds: f64, bpm: f64) -> String {
+    let side: Vec<i32> = (0..(seconds * f64::from(RATE)) as usize)
+        .map(|i| {
+            let t = i as f64 / f64::from(RATE);
+            let (beat, since) = ((t * bpm / 60.0) as u32, (t * bpm / 60.0).fract() * 60.0 / bpm);
+            let (hz, loud) = if beat % 4 == 0 { (60.0, 0.5) } else { (190.0, 0.3) };
+            let drum = (since * hz * std::f64::consts::TAU).sin() * (-since * 18.0).exp() * loud;
+            let tone = (t * 440.0 * std::f64::consts::TAU).sin() * 0.03;
+            ((drum + tone) * 32_767.0).round() as i32
+        })
+        .collect();
+    let path = dir.join(name);
+    std::fs::write(&path, flac::encode(&[side.clone(), side], RATE, 16)).unwrap();
+    file(&path)
+}
+
+/// Plays until the fifth song was moved up before the fourth, whose tempo is far from that of the third, and its turn has
+/// not come yet.
+fn with_a_song_moved_up(room: &Room) -> (Chilpa, Dj, Vec<String>) {
+    let songs = [("a", 120.0), ("b", 120.0), ("c", 120.0), ("d", 92.0), ("e", 120.0)].map(|(name, bpm)| beats(&room.dir, &format!("{name}.flac"), 16.0, bpm)).to_vec();
+    in_real_time();
+    let (mut api, mut dj) = (chiltuipa::services::new_facade(), Dj::default());
+    api.use_output("file:capture", false);
+    play(&mut api, &songs);
+    dj.switch_on(&mut api).unwrap();
+    until(&mut api, "the fifth song before the fourth", |api| {
+        dj.tick(api);
+        let now = queue(api);
+        now.iter().position(|path| *path == songs[4]) < now.iter().position(|path| *path == songs[3])
+    });
+    (api, dj, songs)
 }
 
 /// Three songs, each long enough that the next one is written while it plays. Each is softer than the one before it:
@@ -268,6 +302,128 @@ fn what_a_killed_run_left_in_the_queue_is_put_back() {
     // And Play goes on with the song whose file was heard.
     api.set_paused(false);
     until(&mut api, "the song itself", |api| api.now_playing().path == songs[1] && api.now_playing().seconds > 0.2);
+    api.stop();
+    no_files_left();
+}
+
+#[test]
+fn off_gives_the_order_back_too() {
+    let room = room("order");
+    let (mut api, mut dj, songs) = with_a_song_moved_up(&room);
+    dj.switch_off(&mut api);
+    // The song that plays may still be a file of ours; those behind it are the listener's, in the listener's order.
+    let now = queue(&mut api);
+    assert_eq!(now[now.len() - 3..], songs[2..], "{now:?}");
+    dj.leave(&mut api);
+    assert_eq!(queue(&mut api), songs);
+    api.stop();
+    no_files_left();
+}
+
+#[test]
+fn a_killed_run_gives_the_order_back_too() {
+    let room = room("killed-order");
+    let (mut api, dj, songs) = with_a_song_moved_up(&room);
+    drop(dj);
+    api.stop();
+    // The thread has the folder until it is done.
+    let limit = Instant::now() + Duration::from_secs(60);
+    while queue(&mut api) != songs {
+        assert!(Instant::now() < limit, "{:?}", queue(&mut api));
+        Dj::mend(&mut api);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    no_files_left();
+}
+
+/// The third song begins with the end of the second in its file. Whoever goes straight to it, as the ban does when the
+/// second is not to sound any more, hears nothing of the second.
+#[test]
+fn a_banned_song_does_not_go_on_in_the_file_of_the_next_one() {
+    let room = room("ban");
+    let [a, b, c] = songs(&room);
+    let named = file(&room.dir.join("b feat. Nebelkrähe, Otto Quill.flac"));
+    std::fs::rename(&b, &named).unwrap();
+    let songs = [a, named, c];
+    in_real_time();
+    let mut app = common::app(false, false);
+    play(&mut app.api, &songs);
+    common::wait(&mut app, "the first song", |app| app.now.playing && app.now.total > 0.0);
+    for c in ":dj on\n".chars() {
+        app.key(KeyEvent::new(if c == '\n' { KeyCode::Enter } else { KeyCode::Char(c) }, KeyModifiers::NONE));
+    }
+    let limit = Instant::now() + Duration::from_secs(90);
+    let ready = |app: &mut chiltuipa::app::App| queue(&mut app.api).last().is_some_and(|last| *last != songs[2] && !last.ends_with("tail.wav"));
+    while !(app.now.path == songs[1] && ready(&mut app)) {
+        app.tick();
+        assert!(Instant::now() < limit, "{:?}", queue(&mut app.api));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(app.api.blacklist_toggle_artist("Nebelkrähe", ""), Some(true));
+    while app.now.path == songs[1] {
+        app.tick();
+        assert!(Instant::now() < limit, "the banned song goes on: {:?}", app.now);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // Not the file that begins with the banned song: the song itself, from its start.
+    let now = app.api.now_playing();
+    assert!(now.path == songs[2] && now.seconds < 2.0, "{now:?}");
+    assert!(!queue(&mut app.api).contains(&songs[1]));
+    app.leave_dj();
+    app.api.stop();
+    drop(app);
+    no_files_left();
+}
+
+#[test]
+fn a_window_of_the_player_that_goes_to_a_song_hears_only_that_song() {
+    let room = room("row");
+    let songs = songs(&room);
+    in_real_time();
+    let mut api = chiltuipa::services::new_facade();
+    play(&mut api, &songs);
+    let mut player = chiltuipa::player::FacadeEngine::new(api);
+    player.player(PlayerCmd::Set { key: "dj".into(), value: "on".into() }).unwrap();
+    let limit = Instant::now() + Duration::from_secs(90);
+    loop {
+        player.tick();
+        let seen = player.observe();
+        // The second plays as a file, and the third is one that begins with its end.
+        if seen.current == Some(1) && queue(player.api()).last().is_some_and(|last| *last != songs[2] && !last.ends_with("tail.wav")) { break; }
+        assert!(Instant::now() < limit, "{:?}", queue(player.api()));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    player.queue(QueueCmd::PlayIndex(2)).unwrap();
+    while player.api().now_playing().path != songs[2] {
+        player.tick();
+        assert!(Instant::now() < limit, "{:?}", player.api().now_playing());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(player.api().now_playing().seconds < 2.0);
+    drop(player);
+    no_files_left();
+}
+
+#[test]
+fn another_queue_is_mixed_too_and_the_first_one_is_the_listeners_again() {
+    let room = room("queues");
+    let songs = songs(&room);
+    in_real_time();
+    let (mut api, mut dj) = (chiltuipa::services::new_facade(), Dj::default());
+    api.use_output("file:capture", false);
+    play(&mut api, &songs);
+    dj.switch_on(&mut api).unwrap();
+    until(&mut api, "a mixed song", |api| { dj.tick(api); dj.is_in_queue() });
+    let first: u64 = serde_json::from_str::<serde_json::Value>(&api.listen_json()).unwrap()["active"].as_str().unwrap().parse().unwrap();
+    let other = [songs[2].clone(), songs[0].clone()];
+    api.listen_create("Other", &other);
+    let id = serde_json::from_str::<serde_json::Value>(&api.listen_json()).unwrap()["tabs"].as_array().unwrap().last().unwrap()["id"].as_str().unwrap().to_string();
+    api.listen_command("play", &id, "");
+    until(&mut api, "the other queue", |api| { dj.tick(api); api.now_playing().path == other[0] && !dj.is_in_queue() });
+    assert_eq!(api.listen_paths(first), songs);
+    until(&mut api, "a mixed song there", |api| { dj.tick(api); dj.is_in_queue() });
+    dj.leave(&mut api);
+    assert_eq!(queue(&mut api), other);
     api.stop();
     no_files_left();
 }

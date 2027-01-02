@@ -243,6 +243,9 @@ impl App {
             self.remote_row(key, act);
             return true;
         }
+        if act == "play" {
+            return self.play_row(key);
+        }
         self.api.listen_row_action(key, act, "")
     }
 
@@ -896,7 +899,8 @@ impl App {
         if self.is_remote() {
             return key.parse().is_ok_and(|id| self.ask_player(vec![Cmd::PlayFrom { id }]));
         }
-        self.api.listen_row_action(key, "play", "")
+        let key = self.dj.before_play(&mut self.api, key);
+        self.api.listen_row_action(&key, "play", "")
     }
 
     /// Takes rows out of a queue by their keys: those still to come of the queue that plays at once, the rest by

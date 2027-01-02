@@ -846,12 +846,12 @@ Only Orca in one terminal (VTE) was tested; braille displays and other screen re
 
 ## DJ mode
 
-`:dj` turns DJ mode on. The song that plays goes on untouched; the songs behind it in the queue are mixed into each other, each change chosen for its two songs: a blend with the beats together in which the bass changes over once, a clean cut, an echo and a drop, or the next song on the last hit. `:dj` again, or `:dj off`, turns it off: the song that plays goes on to its end, and then the queue plays as it is, with the same samples as without DJ mode.
+`:dj` turns DJ mode on. The song that plays goes on untouched; the songs behind it in the queue are mixed into each other, each change chosen for its two songs: a blend with the beats together in which the bass changes over once, a clean cut, an echo and a drop, or the next song on the last hit. `:dj` again, or `:dj off`, turns it off: the song that plays goes on to its end, and then the songs that have not played yet follow in the order they had before, with the same samples as without DJ mode.
 
 - **The order.** The next song is the one with the nearest tempo among the next eight, so the tempo moves in small steps. Songs of one album that stand one behind the other stay together and in their order, and are joined as on the record.
 - **Plain where it is not sure.** When the beats of a song are not certain the change is a short fade or a plain join. A song it cannot read, one longer than 20 minutes, a song of a music server and a DSD file are played as they are, and the mix begins again behind them.
 - **Loudness.** The songs are made as loud as the one the set began with, and never louder than they are. An album keeps its own differences.
-- **What you see.** Title, cover, place and media keys are those of the song you hear, and beside the volume stands what comes next. The line about the sound says that DJ mode changed it. Queue, favourites and ratings work on your songs, not on the mixed files. `:next` goes to the next song with its change.
+- **What you see.** Title, cover, place and media keys are those of the song you hear, and beside the volume stands what comes next. The line about the sound says that DJ mode changed it. Queue, favourites and ratings work on your songs, not on the mixed files. `:next` goes to the next song with its change; a song you choose in the queue starts at its own beginning, without one.
 - **The window may go.** After `:q` the player in the background mixes on, and `:dj off` in any window of it ends it.
 - **The disk.** Each mixed song is written into the cache folder before it plays (about 10 MB for a minute of CD sound, twice to three times that for finer sound or lossy files) and deleted after it. Two or three songs are there at a time, and none when DJ mode is off.
 

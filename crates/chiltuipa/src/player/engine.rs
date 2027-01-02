@@ -891,6 +891,7 @@ impl FacadeEngine {
             }
             QueueCmd::PlayIndex(i) => {
                 let key = self.rows.get(i).ok_or(EngineError::Failed)?.key.clone();
+                let key = self.dj.before_play(&mut self.api, &key);
                 if self.api.listen_row_action(&key, "play", "") {
                     self.let_station_go();
                     Ok(())

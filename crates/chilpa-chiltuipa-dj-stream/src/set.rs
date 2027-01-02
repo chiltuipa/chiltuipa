@@ -9,11 +9,11 @@
 //! grow with its length.
 use crate::convert::{notes_to_plan, sheet_from_plan};
 use crate::error::{Error, Result};
-use crate::look::{look_file, LookOptions};
+use crate::look::{look_source, LookOptions};
 use crate::render::{render_sheet_with_sources, DeckReader, RenderOptions};
 use crate::source::{AudioFormat, AudioSource, FileSource, ReadState};
 use crate::wav::{SampleOut, StreamSink, WavSink};
-pub use chilpa_chiltuipa_beats::Model as BeatsModel;
+pub use chilpa_chiltuipa_beats::{Model as BeatsModel, THREAD as BEATS_THREAD};
 use chilpa_chiltuipa_dj::{Change, Kind, MixSheet, Song, SongNotes};
 use chilpa_chiltuipa_dj_plan as plan;
 pub use chilpa_chiltuipa_voices::Model as VoicesModel;
@@ -36,6 +36,7 @@ const BEATS_LEAST: usize = 8;
 /// The set is not made softer than this because it began with a soft song, in LUFS.
 const SOFTEST: f64 = -20.0;
 const CHANNELS: usize = 2;
+const TOO_LONG: &str = "the song is longer than 20 minutes";
 
 /// One song of the queue, as the player knows it.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -169,15 +170,16 @@ impl SetMaker {
     pub fn keep_only(&mut self, files: &[&Path]) { self.known.retain(|file, _| files.contains(&file.as_path())); }
 
     fn look_at(&self, file: &Path) -> Result<SongNotes> {
-        let source = FileSource::open(file)?;
-        if source.total_duration_seconds().is_some_and(|s| s > LONGEST_SONG) {
-            return Err(Error::Format("the song is longer than 20 minutes".to_string()));
-        }
-        drop(source);
+        self.look_through(Box::new(FileSource::open(file)?))
+    }
+
+    fn look_through(&self, source: Box<dyn AudioSource>) -> Result<SongNotes> {
+        if source.total_duration_seconds().is_some_and(|s| s > LONGEST_SONG) { return Err(Error::Format(TOO_LONG.to_string())); }
+        let left = (LONGEST_SONG * f64::from(source.format().rate)) as u64;
+        let mut source = LookSource { source, left, stop: self.stop.clone() };
         let options = LookOptions { beats: true, beats_model: self.models.beats.as_ref(), voices_model: self.models.voices.as_ref() };
-        let notes = look_file(file, &options)?;
+        let notes = look_source(&mut source, &options)?;
         match notes.duration {
-            Some(s) if s > LONGEST_SONG => Err(Error::Format("the song is longer than 20 minutes".to_string())),
             Some(s) if s > 0.0 => Ok(notes),
             _ => Err(Error::Decode("the song has no sound".to_string())),
         }
@@ -332,6 +334,30 @@ impl SetMaker {
     }
 }
 
+/// A song that is looked at. What a file says of its length need not be true, so what was read is counted.
+struct LookSource {
+    source: Box<dyn AudioSource>,
+    /// So many frames may still come.
+    left: u64,
+    stop: Arc<AtomicBool>,
+}
+
+impl AudioSource for LookSource {
+    fn format(&self) -> AudioFormat { self.source.format() }
+
+    fn total_frames(&self) -> Option<u64> { self.source.total_frames() }
+
+    fn read_frames(&mut self, out: &mut [f64]) -> ReadState {
+        if self.stop.load(Ordering::Relaxed) { return ReadState::Failed("stopped".to_string()); }
+        let state = self.source.read_frames(out);
+        if let ReadState::Frames(n) = state {
+            let Some(left) = self.left.checked_sub(n as u64) else { return ReadState::Failed(TOO_LONG.to_string()) };
+            self.left = left;
+        }
+        state
+    }
+}
+
 /// A piece of a song in the set's own format. What is before it is decoded and dropped: a jump in a lossy file does not
 /// land on the exact sample, and the piece has to begin where the one before it ended.
 struct PartSource {
@@ -483,6 +509,44 @@ mod tests {
     }
 
     fn entry(file: &str, album: Option<(u64, u32)>) -> Entry { Entry { file: PathBuf::from(file), album, ..Entry::default() } }
+
+    /// A song that does not say how long it is, and does not end.
+    struct Endless {
+        read: Arc<std::sync::atomic::AtomicU64>,
+        /// Set when so many frames were read.
+        stop: Option<(u64, Arc<AtomicBool>)>,
+    }
+
+    impl AudioSource for Endless {
+        fn format(&self) -> AudioFormat { AudioFormat { rate: 8_000, channels: 1 } }
+
+        fn total_frames(&self) -> Option<u64> { None }
+
+        fn read_frames(&mut self, out: &mut [f64]) -> ReadState {
+            out.fill(0.1);
+            let read = self.read.fetch_add(out.len() as u64, Ordering::Relaxed) + out.len() as u64;
+            if let Some((_, stop)) = self.stop.as_ref().filter(|(at, _)| read >= *at) { stop.store(true, Ordering::Relaxed); }
+            // Without a limit the test would not end.
+            if read > 2 * 8_000 * LONGEST_SONG as u64 { ReadState::Ended } else { ReadState::Frames(out.len()) }
+        }
+    }
+
+    #[test]
+    fn a_song_that_hides_its_length_is_not_read_beyond_the_limit() {
+        let read = Arc::default();
+        let found = maker(&[]).look_through(Box::new(Endless { read: Arc::clone(&read), stop: None }));
+        assert!(matches!(&found, Err(Error::Decode(why)) if why == TOO_LONG), "{found:?}");
+        let most = 8_000 * LONGEST_SONG as u64;
+        assert!((most..most + 10_000).contains(&read.load(Ordering::Relaxed)), "{read:?}");
+    }
+
+    #[test]
+    fn a_look_ends_when_it_is_stopped() {
+        let (set, read) = (maker(&[]), Arc::default());
+        let found = set.look_through(Box::new(Endless { read: Arc::clone(&read), stop: Some((80_000, set.stop.clone())) }));
+        assert!(matches!(&found, Err(Error::Decode(why)) if why == "stopped"), "{found:?}");
+        assert!(read.load(Ordering::Relaxed) < 90_000, "{read:?}");
+    }
 
     #[test]
     fn the_nearest_tempo_comes_next_and_half_of_it_is_the_same() {
