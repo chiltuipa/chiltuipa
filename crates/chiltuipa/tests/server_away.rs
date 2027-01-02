@@ -102,7 +102,7 @@ fn with_two_servers_of_one_kind_the_one_the_song_is_from_is_named() {
                INSERT INTO servers (source_id, address, added_at) VALUES (last_insert_rowid(), 'http://127.0.0.1:8', 0); \
                UPDATE tracks SET source_id = (SELECT source_id FROM servers WHERE address = 'http://127.0.0.1:8'), \
                external_id = 'remote:subsonic/bbbb2222bbbb2222/' || lower(title) WHERE album_id = (SELECT album_id FROM tracks WHERE title = 'Dew');";
-    let out = std::process::Command::new("sqlite3").arg(&db).arg(sql).output().expect("the sqlite3 program is needed for this test");
+    let out = std::process::Command::new("sqlite3").args(["-cmd", ".timeout 10000"]).arg(&db).arg(sql).output().expect("the sqlite3 program is needed for this test");
     assert!(out.status.success(), "sqlite3: {}", String::from_utf8_lossy(&out.stderr));
     let mut api = chiltuipa::services::new_facade();
     chilpa_i18n::set_language("en");
