@@ -835,6 +835,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-chiltuipa-lines"
+version = "0.1.0"
+dependencies = [
+ "chilpa-chiltuipa-beats",
+ "proptest",
+]
+
+[[package]]
 name = "chilpa-chiltuipa-lyricview"
 version = "0.1.0"
 dependencies = [

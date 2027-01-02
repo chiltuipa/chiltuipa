@@ -1,0 +1,17 @@
+[package]
+name = "chilpa-chiltuipa-lines"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Which sung or rapped line of a separated song is worth lifting, and where it fits over the next song. Adapted from ClubCraft (MIT OR Apache-2.0). Plain samples and beats in, plain data out; no files, no network, no terminal code."
+# Named like Chilpa's crates so that Chilpa could take it as it is; it is not Chilpa's and is never published.
+publish = false
+
+[dependencies]
+# Beat, certainty and place in the bar types shared with the rest of DJ mode.
+chilpa-chiltuipa-beats = { path = "../chilpa-chiltuipa-beats" }
+
+[dev-dependencies]
+# Property tests (any samples, rates, lengths, beats and words). Already in the lock through chilpa-chiltuipa-copies.
+proptest = { version = "1", default-features = false, features = ["std"] }
