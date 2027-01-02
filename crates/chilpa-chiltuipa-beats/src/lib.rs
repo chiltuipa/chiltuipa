@@ -151,8 +151,9 @@ fn search(samples: &[f32], rate: u32, begins_at: f64, model: Option<&Model>, thr
             });
         }
         for (i, length, certainty) in phrase::find(&beats, &bars, &sound) {
-            let certainty = certainty * place_certainty(i);
-            if certainty >= CERTAIN_LEAST {
+            // What a phrase is worth was learnt with the bars of the model. The ones found without it are right less often.
+            let certainty = if answers.is_some() { certainty } else { certainty * place_certainty(i) };
+            if certainty >= CERTAIN_LEAST && place_certainty(i) >= CERTAIN_LEAST {
                 found.phrases.push(Phrase { time: begins_at + beats[i].time, bars: length, certainty });
             }
         }

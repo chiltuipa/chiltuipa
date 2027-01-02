@@ -3,12 +3,12 @@
 //!     cargo run --release -p chilpa-chiltuipa-beats --example measure -- [--model FILE] [WAV BEATS]...
 //!
 //! Each WAV file (16, 24 or 32 bit) comes with a text file of the beats people marked, one on a line: the second, and
-//! if known the place in the bar. Without files only the time and memory for 45 s of drums are shown, and what is found
+//! if known the place in the bar, and after that `part` where a part of the song begins. Without files only the time and memory for 45 s of drums are shown, and what is found
 //! in made-up songs and where there is no beat.
 #[path = "../tests/common/mod.rs"]
 mod common;
 
-use chilpa_chiltuipa_beats::{look, Beat, Found, Model, STRETCH};
+use chilpa_chiltuipa_beats::{look, Beat, Found, Model, Phrase, STRETCH};
 use common::{without_beat, Song, RATE};
 use std::error::Error;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -75,7 +75,16 @@ fn made_up(way: Option<&Model>) -> Result<(), Failure> {
 /// A piece with the beats that were found and those that people marked.
 struct Heard {
     beats: Vec<Beat>,
+    phrases: Vec<Phrase>,
     truth: Vec<(f64, u8)>,
+    bars: Vec<Bar>,
+}
+
+/// A bar that people marked, and how many bars after the beginning of a part of the song it begins.
+#[derive(Clone, Copy)]
+struct Bar {
+    time: f64,
+    into: usize,
 }
 
 fn songs(files: &[String], way: Option<&Model>) -> Result<(), Failure> {
@@ -86,14 +95,16 @@ fn songs(files: &[String], way: Option<&Model>) -> Result<(), Failure> {
             let Some(pair) = files.chunks(2).nth(n) else { return Ok(()) };
             let [wav, beats] = pair else { return Err("each WAV file needs a file of beats".into()) };
             let (samples, rate) = read_wav(&std::fs::read(wav)?).ok_or_else(|| format!("{wav} is not a WAV file of 16, 24 or 32 bit"))?;
-            let truth = read_beats(&std::fs::read_to_string(beats)?)?;
+            let marks = std::fs::read_to_string(beats)?;
+            let (truth, bars) = (read_beats(&marks)?, read_bars(&marks));
             for (k, piece) in samples.chunks(rate as usize * PIECE).enumerate() {
                 let from = (k * PIECE) as f64;
                 let to = from + piece.len() as f64 / f64::from(rate);
                 let truth: Vec<_> = truth.iter().copied().filter(|b| b.0 >= from && b.0 < to).collect();
                 if truth.len() < 4 { continue; }
+                let bars = bars.iter().copied().filter(|b| b.time >= from && b.time < to).collect();
                 let found = hear(way, piece, rate, from)?;
-                heard.lock().map_err(|_| "another thread has failed")?.push(((n, k), Heard { beats: found.beats, truth }));
+                heard.lock().map_err(|_| "another thread has failed")?.push(((n, k), Heard { beats: found.beats, phrases: found.phrases, truth, bars }));
             }
         }
     };
@@ -136,6 +147,27 @@ fn report(heard: &[Heard]) {
     let each = |beats: &[Beat]| beats.iter().map(|b| b.certainty).fold(1.0, f64::min);
     stretches(heard, "by the certainty of the stretch", &[0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.925, 0.95], whole);
     stretches(heard, "by the least certain of its beats", &[0.6, 0.7, 0.8, 0.85, 0.9], each);
+    if heard.iter().any(|h| !h.bars.is_empty()) { phrases(heard); }
+}
+
+/// How many phrases begin where a part of the song does, or 4, 8, 12... bars after that, by what they claim.
+fn phrases(heard: &[Heard]) {
+    let share = |n: usize, of: usize| if of == 0 { "    -".into() } else { format!("{:.3}", n as f64 / of as f64) };
+    let all: Vec<Bar> = heard.iter().flat_map(|h| h.bars.iter().copied()).collect();
+    let (parts, fourth) = (all.iter().filter(|b| b.into == 0).count(), all.iter().filter(|b| b.into % 4 == 0).count());
+    println!("  {} marked bars, {} of them begin a part, {} are a multiple of four bars into one", all.len(), share(parts, all.len()), share(fourth, all.len()));
+    println!("  phrases that claim    how many  on a first beat  4, 8, 12... bars into a part  where a part begins");
+    // The marked bar that begins at a phrase, if one does.
+    let at = |h: &Heard, p: &Phrase| h.bars.iter().find(|b| (b.time - p.time).abs() <= 0.07).copied();
+    for level in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 1.01].windows(2) {
+        let met: Vec<Option<Bar>> = heard.iter().flat_map(|h| h.phrases.iter().map(move |p| (p, at(h, p))))
+            .filter(|(p, _)| p.certainty >= level[0] && p.certainty < level[1]).map(|m| m.1).collect();
+        let count = |like: fn(&Bar) -> bool| share(met.iter().flatten().filter(|b| like(b)).count(), met.len());
+        println!("  {:.2} to {:.2}  {:>6}  {}  {}  {}", level[0], level[1].min(1.0), met.len(), count(|_| true), count(|b| b.into % 4 == 0), count(|b| b.into == 0));
+    }
+    let found = |least: f64| heard.iter().flat_map(|h| h.bars.iter().filter(|b| b.into == 0).map(move |b| (h, b)))
+        .filter(|(h, b)| h.phrases.iter().any(|p| p.certainty >= least && (p.time - b.time).abs() <= 0.07)).count();
+    println!("  of the {parts} parts a phrase was found at {}, one that claims 0.5 at {}", share(found(0.0), parts), share(found(0.5), parts));
 }
 
 /// The stretches that claim at least so much, none of them over another, and how many were right.
@@ -222,6 +254,17 @@ fn read_beats(text: &str) -> Result<Vec<(f64, u8)>, Failure> {
         let mut words = line.split_whitespace();
         let time = words.next().unwrap_or_default().parse()?;
         Ok((time, words.next().and_then(|w| w.parse().ok()).unwrap_or(0)))
+    }).collect()
+}
+
+/// The marked bars from the first part on; none when no part is marked.
+fn read_bars(text: &str) -> Vec<Bar> {
+    let mut into = None;
+    text.lines().filter_map(|line| {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        if words.get(1) != Some(&"1") { return None; }
+        into = if words.get(2) == Some(&"part") { Some(0) } else { into.map(|n: usize| n + 1) };
+        Some(Bar { time: words[0].parse().ok()?, into: into? })
     }).collect()
 }
 
