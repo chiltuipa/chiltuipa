@@ -1241,8 +1241,8 @@ fn slow_tempo_with_no_matching_beat_without_singer_refuses_as_no_beat_in_window(
     let line = dummy_line(0.0, 1.5);
     let src_beats = steady_beats(src_dur, 60.0, 0.8);
     let next_beats = vec![
-        Beat { time: 0.95, place: 1, certainty: 0.8, place_certainty: 0.7 },
-        Beat { time: 1.95, place: 2, certainty: 0.8, place_certainty: 0.7 },
+        Beat { time: 0.95, place: 1, certainty: 0.8, place_certainty: 0.7, stretch_certainty: 0.0 },
+        Beat { time: 1.95, place: 2, certainty: 0.8, place_certainty: 0.7, stretch_certainty: 0.0 },
     ];
     let res = place_line_with(
         &line,

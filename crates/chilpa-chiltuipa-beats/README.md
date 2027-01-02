@@ -8,10 +8,11 @@ let found = model.look(&samples, 44_100, 120.0)?;         // one channel, its ra
 let found = look(&samples, 44_100, 120.0)?;               // the same without the model
 for beat in &found.beats {
     // beat.time, beat.place (1 = first of the bar, 0 = unknown), beat.certainty, beat.place_certainty
+    // beat.stretch_certainty: that this beat and the next fifteen are all right
 }
 ```
 
-`found.phrases` has the time, the length (4, 8 or 16 bars) and the certainty of each phrase; `found.notes` the strength of the 12 notes for each bar, or for every 2 s where no bar is known. The names are those of the shared `SongNotes`; `place_certainty` is one more, because a beat can be sure while its place is not. The same samples give the same answer: nothing is random.
+`found.phrases` has the time, the length (4, 8 or 16 bars) and the certainty of each phrase; `found.notes` the strength of the 12 notes for each bar, or for every 2 s where no bar is known. The names are those of the shared `SongNotes`; `place_certainty` and `stretch_certainty` are two more: a beat can be sure while its place is not, and sixteen beats can each be quite sure while one of them is wrong. The same samples give the same answer: nothing is random.
 
 ## How
 
@@ -26,6 +27,8 @@ Without the model:
 With the model a small network says fifty times a second how likely a beat and a first beat are. Steps 2 and 3 then follow its answers instead of the hits, and the bars follow its first beats. The way without the model still runs beside it as a second opinion.
 
 **The certainty with the model** is a chance learnt from music that people marked. It rises with the model's own odds, with a steady tempo, and where the second opinion names the same beats; it falls where half, double or 3:4 of the tempo would fit as well. For the place in the bar the change of chord is the second sign. A piece in which fewer than eight beats reach 0.4 has no beat.
+
+**The certainty of a stretch**, four bars of four from a beat on, is learnt by itself, for each of the two ways. It falls with the most uneven step between two of the sixteen beats, with the least certain beat (without the model: with the mean of them), and it is higher for fast music than for slow.
 
 ## The model
 
@@ -73,15 +76,27 @@ F is 1 when every marked beat is found and nothing else. A beat that is left out
 
 Without the model a beat is right more often than it claims in GTZAN and BRID (at 0.8: 92 % and 99.6 %), and hardly ever in salsa (at 0.4: 11 %).
 
-**Whole stretches.** A mix needs four bars that are right from end to end. Stretches of 16 beats in which every beat claims at least so much, and how many of them had no wrong beat:
+**Whole stretches.** A mix needs four bars that are right from end to end, so ask `stretch_certainty` before two drum tracks are laid over each other. Stretches of 16 beats that claim at least so much, and how many of them had no wrong beat (measured on 1 January 2027, same pieces):
 
-| every beat at least | 0.7 | 0.8 | 0.85 | 0.9 |
-| --- | --- | --- | --- | --- |
-| GTZAN | 668 of 1031 | 517 of 744 | 395 of 525 (75 %) | 176 of 221 (80 %) |
-| BRID | 109 of 121 | 96 of 100 | 83 of 85 (98 %) | 45 of 46 |
-| Salsa | 5 of 50 | 0 of 17 | 0 of 4 | 0 of 1 |
+| stretch certainty at least | 0.7 | 0.8 | 0.85 | 0.9 | 0.925 | 0.95 |
+| --- | --- | --- | --- | --- | --- | --- |
+| GTZAN, with the model | 597 of 782 | 472 of 577 (82 %) | 377 of 444 (85 %) | 267 of 297 (90 %) | 185 of 204 (91 %) | 98 of 103 (95 %) |
+| – the right beats, but up to 70 ms from the marks | 693 | 519 | 404 | 278 (94 %) | 192 (94 %) | 100 (97 %) |
+| BRID, with the model | 109 of 111 | 91 of 92 | 73 of 74 | 38 of 39 | 15 of 16 | 2 of 2 |
+| Salsa, with the model | 4 of 29 | **0 of 9** | 0 of 5 | 0 of 1 | none | none |
+| GTZAN, without the model | 336 of 477 | 256 of 339 (76 %) | 204 of 259 (79 %) | 145 of 168 (86 %) | 84 of 95 (88 %) | 29 of 33 |
+| BRID, without the model | 90 of 96 | 71 of 73 | 52 of 55 | 20 of 21 | 12 of 12 | none |
+| Salsa, without the model | 0 of 5 | none | none | none | none | none |
 
-**So the certainty of single beats is not that of a stretch.** In mixed music every fourth or fifth stretch that looks sure has a wrong beat in it. Whoever plans a change must not lay two drum tracks over each other because of these numbers alone.
+Before this number there was only the least certain of the sixteen beats to go by. With the model and every beat at 0.9 or more that gave 176 right stretches of 221 in GTZAN (80 %); at 0.85, 395 of 525 (75 %). The new number finds more right stretches (267) with fewer wrong ones (30 instead of 45).
+
+**It is still a little too sure of itself:** of the stretches that claim 0.9 or more in mixed music, every tenth has a wrong beat. Of those 30, 11 have the right beats and only miss the exact place.
+
+What was tried for this and left out, on the 305 pieces the numbers were learnt from:
+
+- **[`stratum-dsp`](https://crates.io/crates/stratum-dsp) 2.3 as one more opinion** (its tempo, its beats and its own certainty). It names the marked tempo in 68 % of the pieces of GTZAN, 71 % of BRID and 48 % of Salsa; the beats found here do so in 77, 96 and 55 %. With its opinion right stretches were told from wrong ones hardly better in GTZAN and worse in Salsa.
+- **Listening twice more**, to the same music 6 % faster and slower: three times the work, no better in GTZAN, a little better in Salsa.
+- **The first beat of the bar** (its certainty, the change of chord, the bass drum): no better. Whether the bar is right is a question of its own, see below.
 
 **Certainty of the place in the bar with the model**, where the beat itself was right:
 
@@ -93,7 +108,7 @@ Without the model a beat is right more often than it claims in GTZAN and BRID (a
 ### Where it fails
 
 - **Samba and its relatives:** the first beat of the bar is wrong in most cases, also at 0.6 and 0.7, and without the model nearly always. The big drum plays on the second of two beats there, and this crate counts bars of four and three only.
-- **Salsa:** high certainties are wrong as often as right. There are few of them.
+- **Salsa:** high certainties are wrong as often as right, and none of the nine stretches that claim 0.8 or more was right within 40 ms (six were within 70 ms).
 - **Half and double** are the most common mistake of a beat that claims more than 0.6.
 - **Phrases** were tested with made-up music only. No free set with marked phrases was measured.
 - In made-up songs whose tempo changes by a fifth within 32 s, 3 of 55 beats were more than 15 ms from the hit with the model, none without it.
