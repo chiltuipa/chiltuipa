@@ -205,12 +205,12 @@ impl App {
         let new_words = new_words_head || old_page.status != page.status || !same_words(&old_page.lines, &page.lines);
         let mut shown = rows(&page, at);
         if page.status == Status::None {
-            shown.rows.extend(crate::services::lyrics_note().map(|said| (chilpa_i18n::t("Notice"), said)));
+            shown.rows.extend(crate::services::lyrics_note().map(|said| (crate::lang::t("Notice"), said)));
         }
         let paused_timing = (page.synced && !follow).then(|| self.follow_paused_timing());
         let paused_notice = (page.synced && !follow).then(|| self.follow_paused_notice());
         if let Some(words) = paused_timing {
-            let timing_key = chilpa_i18n::t("Timing");
+            let timing_key = crate::lang::t("Timing");
             if let Some((_, timing)) = shown.rows.iter_mut().take(3).find(|(k, _)| *k == timing_key) {
                 *timing = words;
             }

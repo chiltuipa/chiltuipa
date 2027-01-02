@@ -1,2 +1,2 @@
     # The settings page: its data on the facade and the catalogs, its drawing on the data.
-    "chilpa-chiltuipa-settings": {"chilpa-api", "chilpa-i18n"},
+    "chilpa-chiltuipa-settings": {"chilpa-api", "chilpa-chiltuipa-lang"},

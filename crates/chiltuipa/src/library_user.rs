@@ -33,9 +33,9 @@ impl User {
     /// One sentence for the waiting screen and the log.
     pub fn words(self) -> String {
         match self {
-            User::Chilpa => chilpa_i18n::t("Chilpa is running and may be busy with the library."),
-            User::Chiltuipa => chilpa_i18n::t("Another chiltuipa is running and may be busy with the library."),
-            User::Other => chilpa_i18n::t("The library is in use by another program."),
+            User::Chilpa => crate::lang::t("Chilpa is running and may be busy with the library."),
+            User::Chiltuipa => crate::lang::t("Another chiltuipa is running and may be busy with the library."),
+            User::Other => crate::lang::t("The library is in use by another program."),
         }
     }
 }

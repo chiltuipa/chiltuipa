@@ -226,64 +226,64 @@ impl App {
         let action = result["action"].as_str().unwrap_or_default().to_string();
         if action == "commands.help" {
             let mut lines: Vec<(String, String)> = result["lines"].as_array().into_iter().flatten()
-                .map(|l| (l["usage"].as_str().unwrap_or_default().to_string(), l["description"].as_str().unwrap_or_default().to_string()))
+                .map(|l| (l["usage"].as_str().unwrap_or_default().to_string(), crate::lang::translate(l["description"].as_str().unwrap_or_default())))
                 .filter(|(usage, _)| !matches!(usage.trim_start_matches(':').trim(), "q" | "qa")).collect();
             lines.extend([
                 (":q :quit :q! :wq :x, ZZ".to_string(), if crate::player::AVAILABLE && !self.config.quit_stops_music {
-                    chilpa_i18n::t("Close this window and keep the music playing (ends everything when nothing plays, no music server is being read and no other window is open)")
+                    crate::lang::t("Close this window and keep the music playing (ends everything when nothing plays, no music server is being read and no other window is open)")
                 } else {
-                    chilpa_i18n::t("Quit")
+                    crate::lang::t("Quit")
                 }),
-                (":qa :qa! :qall :wqa :xa".to_string(), chilpa_i18n::t("End everything: music, player and all windows")),
-                (":tabclose :tabc".to_string(), chilpa_i18n::t("Close the tab (Ctrl+W)")),
-                (":detach :headless".to_string(), chilpa_i18n::t("Leave the music playing in the background and give the terminal back")),
-                (":restart".to_string(), chilpa_i18n::t("Start the player in the background again with this program, at the same place")),
-                (":outputs".to_string(), chilpa_i18n::t("Choose the audio output")),
-                (":settings".to_string(), chilpa_i18n::t("Open the settings page")),
-                (":language [CODE], :go language".to_string(), chilpa_i18n::t("Choose the language")),
+                (":qa :qa! :qall :wqa :xa".to_string(), crate::lang::t("End everything: music, player and all windows")),
+                (":tabclose :tabc".to_string(), crate::lang::t("Close the tab (Ctrl+W)")),
+                (":detach :headless".to_string(), crate::lang::t("Leave the music playing in the background and give the terminal back")),
+                (":restart".to_string(), crate::lang::t("Start the player in the background again with this program, at the same place")),
+                (":outputs".to_string(), crate::lang::t("Choose the audio output")),
+                (":settings".to_string(), crate::lang::t("Open the settings page")),
+                (":language [CODE], :go language".to_string(), crate::lang::t("Choose the language")),
                 (":go NAME".to_string(), {
                     let names: Vec<&str> = PAGES.iter().map(|p| p.name).collect();
-                    chilpa_i18n::t_args("Open a page by name: {}", &[&names.join(", ")])
+                    crate::lang::t_args("Open a page by name: {}", &[&names.join(", ")])
                 }),
-                (":output NAME".to_string(), chilpa_i18n::t("Play to an output or network speaker by its name")),
-                (":servers".to_string(), chilpa_i18n::t("Add, sync and remove music servers")),
-                (":play words".to_string(), chilpa_i18n::t("Play this kind of music without end: a genre, an artist, an album or a song, for example :play hip hop christmas")),
-                (":add folder".to_string(), chilpa_i18n::t("Add a folder of music to the library and read it")),
-                (":lyrics [follow|reject|source]".to_string(), chilpa_i18n::t("Show the words of the song; follow the sung line again, or ask for other lyrics")),
-                (":blacklist".to_string(), chilpa_i18n::t("Open the blacklist: what is never shown or played (B blocks an artist or a record, b the open one)")),
-                (":boss".to_string(), chilpa_i18n::t("Show a classic spreadsheet screen while music keeps playing (Alt+B toggles; Esc, q or :boss returns)")),
-                (":block genre NAME".to_string(), chilpa_i18n::t("Block a genre, or :unblock genre NAME to show it again")),
-                (":plugins".to_string(), chilpa_i18n::t("Manage the plugins")),
-                (":radio [ADDRESS|search]".to_string(), chilpa_i18n::t("Play a radio station (http, https, .m3u, .pls), open saved stations, or search Radio Browser")),
-                (":open file, folder or link".to_string(), chilpa_i18n::t("Play files or a folder without adding them to the library, or open a music link")),
-                (":folders".to_string(), self.api.t("Open the folders of the library: look through them, add, read again, take out (T)")),
-                (":info".to_string(), self.api.t("Show everything about the track and its album; may ask MusicBrainz over the network")),
-                (":enter play | open".to_string(), self.api.t("Enter plays a playlist or a record from its first song, or opens it (the default)")),
-                (":intro [NAME]".to_string(), chilpa_i18n::t("Play the first-start animation again, or a named older one")),
-                (":keyline on | off".to_string(), chilpa_i18n::t("Show or hide the line with the keys at the bottom")),
-                (":playlists [words]".to_string(), self.api.t("Open the list of playlists, or only those with these words in the name")),
-                (":playlist new name".to_string(), chilpa_i18n::t("Make an empty playlist (c on the list of playlists)")),
-                (":playlist rename name".to_string(), chilpa_i18n::t("Rename the open or selected playlist (e)")),
-                (":playlist new NAME RULES".to_string(), chilpa_i18n::t("Make a smart playlist from rules (for example :playlist new \"90s\" year:1990..1999)")),
-                (":swarm [words|number|again|on|off|similar on|save]".to_string(), self.api.t("Song Swarm: with words, one that plays without end from the song, album or artist they name; else songs that fit the one under the cursor or the one playing, 25 or the number you give, each with the reason (R); another list, infinite play on or off, or save it as a playlist (:mix is the same)")),
-                (":playlist add".to_string(), chilpa_i18n::t("Choose a playlist for the track or record under the cursor (P)")),
-                (":playlist play".to_string(), chilpa_i18n::t("Play the open playlist, or the one under the cursor")),
-                (":playlist delete".to_string(), chilpa_i18n::t("Delete the open playlist, or the one under the cursor, after one question (D)")),
-                (":playlist import file".to_string(), chilpa_i18n::t("Make a playlist from a playlist file (.m3u, .m3u8), and say which songs were not found")),
-                (":playlist export file".to_string(), chilpa_i18n::t("Write the open playlist, or the one under the cursor, to a file (.m3u8 or .m3u); export! writes over a file that is there")),
-                (":infinite on | off".to_string(), self.api.t("Infinite play on or off; without a word it switches")),
-                (":mouse on | off".to_string(), chilpa_i18n::t("Read the mouse, or leave it to the terminal (to select text)")),
-                (":theme terminal | dark | light | high-contrast | red | chilpa | bunny | ribbon | turbo | <name> | reload | none".to_string(), self.api.t("Choose the colors of the window")),
+                (":output NAME".to_string(), crate::lang::t("Play to an output or network speaker by its name")),
+                (":servers".to_string(), crate::lang::t("Add, sync and remove music servers")),
+                (":play words".to_string(), crate::lang::t("Play this kind of music without end: a genre, an artist, an album or a song, for example :play hip hop christmas")),
+                (":add folder".to_string(), crate::lang::t("Add a folder of music to the library and read it")),
+                (":lyrics [follow|reject|source]".to_string(), crate::lang::t("Show the words of the song; follow the sung line again, or ask for other lyrics")),
+                (":blacklist".to_string(), crate::lang::t("Open the blacklist: what is never shown or played (B blocks an artist or a record, b the open one)")),
+                (":boss".to_string(), crate::lang::t("Show a classic spreadsheet screen while music keeps playing (Alt+B toggles; Esc, q or :boss returns)")),
+                (":block genre NAME".to_string(), crate::lang::t("Block a genre, or :unblock genre NAME to show it again")),
+                (":plugins".to_string(), crate::lang::t("Manage the plugins")),
+                (":radio [ADDRESS|search]".to_string(), crate::lang::t("Play a radio station (http, https, .m3u, .pls), open saved stations, or search Radio Browser")),
+                (":open file, folder or link".to_string(), crate::lang::t("Play files or a folder without adding them to the library, or open a music link")),
+                (":folders".to_string(), crate::lang::translate(&self.api.t("Open the folders of the library: look through them, add, read again, take out (T)"))),
+                (":info".to_string(), crate::lang::translate(&self.api.t("Show everything about the track and its album; may ask MusicBrainz over the network"))),
+                (":enter play | open".to_string(), crate::lang::translate(&self.api.t("Enter plays a playlist or a record from its first song, or opens it (the default)"))),
+                (":intro [NAME]".to_string(), crate::lang::t("Play the first-start animation again, or a named older one")),
+                (":keyline on | off".to_string(), crate::lang::t("Show or hide the line with the keys at the bottom")),
+                (":playlists [words]".to_string(), crate::lang::translate(&self.api.t("Open the list of playlists, or only those with these words in the name"))),
+                (":playlist new name".to_string(), crate::lang::t("Make an empty playlist (c on the list of playlists)")),
+                (":playlist rename name".to_string(), crate::lang::t("Rename the open or selected playlist (e)")),
+                (":playlist new NAME RULES".to_string(), crate::lang::t("Make a smart playlist from rules (for example :playlist new \"90s\" year:1990..1999)")),
+                (":swarm [words|number|again|on|off|similar on|save]".to_string(), crate::lang::translate(&self.api.t("Song Swarm: with words, one that plays without end from the song, album or artist they name; else songs that fit the one under the cursor or the one playing, 25 or the number you give, each with the reason (R); another list, infinite play on or off, or save it as a playlist (:mix is the same)"))),
+                (":playlist add".to_string(), crate::lang::t("Choose a playlist for the track or record under the cursor (P)")),
+                (":playlist play".to_string(), crate::lang::t("Play the open playlist, or the one under the cursor")),
+                (":playlist delete".to_string(), crate::lang::t("Delete the open playlist, or the one under the cursor, after one question (D)")),
+                (":playlist import file".to_string(), crate::lang::t("Make a playlist from a playlist file (.m3u, .m3u8), and say which songs were not found")),
+                (":playlist export file".to_string(), crate::lang::t("Write the open playlist, or the one under the cursor, to a file (.m3u8 or .m3u); export! writes over a file that is there")),
+                (":infinite on | off".to_string(), crate::lang::translate(&self.api.t("Infinite play on or off; without a word it switches"))),
+                (":mouse on | off".to_string(), crate::lang::t("Read the mouse, or leave it to the terminal (to select text)")),
+                (":theme terminal | dark | light | high-contrast | red | chilpa | bunny | ribbon | turbo | <name> | reload | none".to_string(), crate::lang::translate(&self.api.t("Choose the colors of the window"))),
                 (":icons on | off".to_string(), self.api.t("Show or hide signs in tabs, page headings and search results: :icons on or :icons off")),
                 (":source icon | word | off".to_string(), self.api.t("Choose how a search result shows where it comes from: a small icon before the title, a word at the right, or nothing")),
                 (":start home | albums".to_string(), self.api.t("Choose the page the program opens on")),
                 (":discover on | off | again".to_string(), self.api.t("Show or hide Discover on the home page, or make another list")),
-                (":skipsilent on | off".to_string(), chilpa_i18n::t("Leave runs of silent filler tracks out of playback (off by default)")),
+                (":skipsilent on | off".to_string(), crate::lang::t("Leave runs of silent filler tracks out of playback (off by default)")),
                 (":stopafter [on|off]".to_string(), self.api.t("Stop playback after the current track finishes, keeping the queue intact")),
                 (":sleep end".to_string(), self.api.t("Stop playback after the current track finishes (same as :stopafter on)")),
-                (":strictban on | off".to_string(), chilpa_i18n::t("A banned artist is never played, not as a guest either (on); off leaves it to the blacklist alone")),
+                (":strictban on | off".to_string(), crate::lang::t("A banned artist is never played, not as a guest either (on); off leaves it to the blacklist alone")),
             ]);
-            self.sheet = Some(Sheet { title: chilpa_i18n::t("Command help"), lines, top: 0, mark: None });
+            self.sheet = Some(Sheet { title: crate::lang::t("Command help"), lines, top: 0, mark: None });
             return;
         }
         // An empty argument is no argument, as the desktop's bar has it for

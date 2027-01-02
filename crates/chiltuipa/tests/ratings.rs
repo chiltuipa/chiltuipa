@@ -250,6 +250,13 @@ fn the_cursor_stands_on_the_prompt_while_it_waits_and_returns_to_the_row_after()
     let mut app = app(true, false);
     press(&mut app, "\n");
     screen(&mut app);
+    // The name of the output comes from a thread of its own, once, and the source picture revision may move once
+    // while Chilpa starts: wait for both and draw them before checking that an idle tick does not redraw.
+    wait(&mut app, "the outputs to be listed", |a| a.api.outputs_listed());
+    let was = app.pictures_every;
+    app.pictures_every = std::time::Duration::ZERO;
+    screen(&mut app);
+    app.pictures_every = was;
     let (_, on_row) = drawn(&mut app);
     press(&mut app, "*");
     let (waiting, at) = drawn(&mut app);
