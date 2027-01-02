@@ -21,6 +21,123 @@ msgstr " Radio Browser ({}) · {}"
 msgid " Search asks Radio Browser ({}) only when you press Enter."
 msgstr " 只有按下 Enter 時，搜尋才會詢問 Radio Browser ({})。"
 
+msgid "A line or a phrase ends there, and the next song starts strongly."
+msgstr "歌詞或樂句在那裡結束，而下一首歌曲強勁地開始。"
+
+msgid "Change at {}, in {}: {}"
+msgstr "在 {} 轉場，還有 {}：{}"
+
+msgid "Change at {}: {}"
+msgstr "在 {} 轉場：{}"
+
+msgid "Change to the next song now"
+msgstr "立即轉到下一首歌曲"
+
+msgid "DJ mode is off. :dj switches it on."
+msgstr "DJ 模式已關閉。:dj 可將其開啟。"
+
+msgid "DJ mode: mix the songs into each other, and open the page that says what comes; change now, later or in another way, or leave the next song out"
+msgstr "DJ 模式：將歌曲互相混音，並開啟顯示接下來內容的頁面；立即、稍後或以其他方式轉場，或略過下一首歌曲"
+
+msgid "It is too late for that: the change is about to begin."
+msgstr "來不及了：轉場即將開始。"
+
+msgid "Leave the next song out of the queue"
+msgstr "將下一首歌曲移出佇列"
+
+msgid "Left out of the queue: {}"
+msgstr "已移出佇列：{}"
+
+msgid "Let the change come later"
+msgstr "讓轉場晚一點"
+
+msgid "Looking for a later place."
+msgstr "正在尋找較晚的位置。"
+
+msgid "Looking for another kind of change."
+msgstr "正在尋找另一種轉場。"
+
+msgid "Next: {}"
+msgstr "下一首：{}"
+
+msgid "No other kind of change fits these two songs."
+msgstr "沒有其他轉場適合這兩首歌曲。"
+
+msgid "Nothing better fits these two songs."
+msgstr "沒有更適合這兩首歌曲的方式。"
+
+msgid "Nothing is planned. There may be no next song, or one that cannot be mixed."
+msgstr "沒有任何安排。可能沒有下一首歌曲，或該歌曲無法混音。"
+
+msgid "Playing: {}"
+msgstr "正在播放：{}"
+
+msgid "Switch DJ mode on and open its page: what comes next, when and why"
+msgstr "開啟 DJ 模式及其頁面：接下來是什麼、何時以及為何"
+
+msgid "Switch DJ mode on or off"
+msgstr "開啟或關閉 DJ 模式"
+
+msgid "Take another kind of change"
+msgstr "改用另一種轉場"
+
+msgid "The change cannot come later: the song ends there."
+msgstr "轉場無法更晚：歌曲在那裡結束。"
+
+msgid "The change comes in a few seconds."
+msgstr "轉場將在幾秒後開始。"
+
+msgid "The ending of this song is played out first."
+msgstr "會先播完這首歌曲的結尾。"
+
+msgid "The music stops after this song, so no change comes."
+msgstr "音樂會在這首歌曲之後停止，因此沒有轉場。"
+
+msgid "The next song begins almost bare, and the notes fit."
+msgstr "下一首歌曲的開頭幾乎沒有伴奏，而且音符相合。"
+
+msgid "The next song follows at the end of this one. Here it can only come now."
+msgstr "下一首歌曲會在這首結束時播放。這裡只能立即轉場。"
+
+msgid "The next song is being prepared."
+msgstr "正在準備下一首歌曲。"
+
+msgid "The next song is still being prepared. Try again in a moment."
+msgstr "下一首歌曲仍在準備中。請稍後再試。"
+
+msgid "The tempos and the notes fit, and no two voices meet."
+msgstr "速度與音符相合，而且不會有兩個人聲重疊。"
+
+msgid "The tempos are too far apart to play together."
+msgstr "兩首歌曲的速度相差太多，無法同時播放。"
+
+msgid "There is no next song in the queue."
+msgstr "佇列中沒有下一首歌曲。"
+
+msgid "These songs follow each other on the album."
+msgstr "這些歌曲在專輯中是連續的。"
+
+msgid "These two songs cannot be mixed. The next one follows at the end of this one."
+msgstr "這兩首歌曲無法混音。下一首會在這首結束時播放。"
+
+msgid "This song ends on a hit or a long chord."
+msgstr "這首歌曲以重擊或長和弦結束。"
+
+msgid "This song fades out by itself."
+msgstr "這首歌曲會自行淡出。"
+
+msgid "Too little is known for sure about these two songs."
+msgstr "對這兩首歌曲的確切資訊太少。"
+
+msgid "Use :dj, or :dj with on, off, now, later, other or skip"
+msgstr "使用 :dj，或 :dj 加上 on、off、now、later、other 或 skip"
+
+msgid "Why: {}"
+msgstr "原因：{}"
+
+msgid "You asked for it."
+msgstr "這是你要求的。"
+
 msgid "\"{}\" could not be removed now; another removal may be under way."
 msgstr "目前無法移除「{}」，可能有另一項移除正在進行。"
 
@@ -2098,9 +2215,6 @@ msgstr "使用 :block genre NAME 或 :unblock genre NAME；B 封鎖演出者或�
 msgid "Use :discover on, :discover off or :discover again"
 msgstr "使用 :discover on、:discover off 或 :discover again"
 
-msgid "Use :dj, :dj on or :dj off"
-msgstr "請使用 :dj、:dj on 或 :dj off"
-
 msgid "Use :enter play or :enter open"
 msgstr "使用 :enter play 或 :enter open"
 
@@ -2183,6 +2297,12 @@ msgstr[0] "你評了 {} 分（滿分 5）"
 msgid "Your music server could not be read on in the background. The reading starts over next time."
 msgstr "無法在背景繼續讀取您的音樂伺服器。下次會從頭開始讀取。"
 
+msgid "a clean cut on the beat"
+msgstr "在節拍上俐落切換"
+
+msgid "a short fade"
+msgstr "短暫淡入淡出"
+
 msgid "album"
 msgstr "專輯"
 
@@ -2211,6 +2331,15 @@ msgstr "已封鎖的藝人排除了其餘曲目"
 
 msgid "blocked, list off"
 msgstr "已封鎖，清單關閉"
+
+msgid "both songs play together and the bass changes over once"
+msgstr "兩首歌曲同時播放，低音切換一次"
+
+msgid "both songs play together for a while"
+msgstr "兩首歌曲同時播放一段時間"
+
+msgid "both songs play together, one twice as fast as the other"
+msgstr "兩首歌曲同時播放，其中一首的速度是另一首的兩倍"
 
 msgid "by {}"
 msgid_plural "by {}"
@@ -2444,6 +2573,9 @@ msgstr "swarm 的詞語必須是文字。"
 msgid "takes only tracks of its own source"
 msgstr "只接受同一來源的曲目"
 
+msgid "the last beat echoes and the next song drops in"
+msgstr "最後一拍產生回音，下一首歌曲隨即進入"
+
 msgid "the library has no more fitting music"
 msgstr "音樂庫中沒有更多適合的音樂"
 
@@ -2458,6 +2590,12 @@ msgstr[0] "音樂庫中只有 {} 首歌曲"
 msgid "the limit for each artist and album left out more songs that fit"
 msgstr "受每位藝人與專輯的數量上限限制，其他適合的歌曲未列入"
 
+msgid "the next song follows at the end of this one"
+msgstr "下一首歌曲在這首結束時播放"
+
+msgid "the next song starts on the last hit"
+msgstr "下一首歌曲在最後一擊時開始"
+
 msgid "the player never upgrades the library; run `chiltuipa --upgrade-library`"
 msgstr "播放器絕不升級音樂庫；請執行 `chiltuipa --upgrade-library`"
 
@@ -2466,6 +2604,9 @@ msgstr "播放清單自身順序"
 
 msgid "the song has no genre tag, and a tag would bring in more"
 msgstr "這首歌沒有曲風標籤，加上標籤就能找到更多歌曲"
+
+msgid "the songs follow each other as on the record"
+msgstr "歌曲如同唱片般依序播放"
 
 msgid "there is no private folder for its log"
 msgstr "沒有存放其記錄檔的私人資料夾"
@@ -2708,6 +2849,9 @@ msgstr "↑↓ 移動 · Enter 播放 · Space 停止/開始 · a 儲存 · A �
 
 msgid "↑↓ move · Enter play · a save · s search again · Esc back"
 msgstr "↑↓ 移動 · Enter 播放 · a 儲存 · s 重新搜尋 · Esc 返回"
+
+msgid "↑↓ move · o on or off · c change now · w later · a another kind · x leave out · Esc close"
+msgstr "↑↓ 移動 · o 開啟或關閉 · c 立即轉場 · w 稍後 · a 另一種 · x 略過 · Esc 關閉"
 
 msgid "↑↓ move · ←→ list · u take off · C clear · s on or off · Esc close"
 msgstr "↑↓ 移動 · ←→ 清單 · u 解除 · C 清除 · s 開關 · Esc 關閉"

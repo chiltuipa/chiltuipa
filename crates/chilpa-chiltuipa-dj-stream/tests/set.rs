@@ -1,7 +1,7 @@
 //! A set made song by song: the files meet on the exact sample, whichever of them follows.
 mod common;
 
-use chilpa_chiltuipa_dj_stream::set::{Entry, Made, Models, SetMaker, Sound};
+use chilpa_chiltuipa_dj_stream::set::{Entry, Made, Models, Playing, SetMaker, Sound, Wish};
 use chilpa_chiltuipa_dj_stream::{AudioSource, FileSource, ReadState, SampleOut};
 use common::{max_step, temp_dir, write_wav_i16};
 use std::path::{Path, PathBuf};
@@ -151,5 +151,70 @@ fn a_file_that_is_there_is_not_written_over() {
     std::fs::remove_file(&song_file).unwrap();
     assert!(first(&mut maker(&dir, &Arc::default()), &b).is_err());
     assert!(!song_file.exists() && std::fs::read(&tail_file).unwrap() == tail);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A song of 20 seconds that is heard, and the two behind it. Its first file is made, and the next one is the current song.
+fn heard(name: &str) -> (PathBuf, [PathBuf; 3], SetMaker, Made) {
+    let dir = temp_dir(name);
+    let songs = [("a.wav", 220.0, 0.5), ("b.wav", 330.0, 0.4), ("c.wav", 440.0, 0.3)].map(|(name, hz, amp)| song(&dir, name, 20.0, hz, amp));
+    let mut set = maker(&dir, &Arc::default());
+    set.as_loud_as(&songs[0]);
+    set.begin(entry(1, &songs[0])).unwrap();
+    let first = set.make(Some(entry(2, &songs[1]))).unwrap();
+    (dir, songs, set, first)
+}
+
+fn playing(song: &Path, made: &Made, from: u64) -> Playing { Playing { entry: entry(1, song), gain: made.gain, from } }
+
+#[test]
+fn a_change_that_is_wanted_now_begins_soon_and_without_a_click() {
+    let (dir, [a, b, _], mut set, first) = heard("set-now");
+    let from = u64::from(RATE) * 6;
+    assert!(set.begin_again(&playing(&a, &first, from), entry(2, &b), &Wish::Now).unwrap());
+    let made = set.make(None).unwrap();
+    let opening = made.opening.unwrap();
+    assert!((6.0..8.0).contains(&opening.place) && opening.begin < 1.0 && opening.end > opening.begin, "{opening:?}");
+    // The player leaves the song at that place, and the file goes on there.
+    let (mixed, old, new) = (read(&made.song.file), read(&a), read(&b));
+    let cut = (opening.place * f64::from(RATE)).round() as usize * 2;
+    let joined = [&old[cut - 2000..cut], &mixed[..2000]].concat();
+    let (step, own) = (max_step(&joined, 2, 0, 2000), max_step(&old[cut - 2000..cut + 2000], 2, 0, 2000));
+    assert!(step < own * 1.2, "a step of {step}, in the song {own}");
+    assert_eq!(mixed[mixed.len() - 2000..], new[new.len() - 2000..]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn another_song_goes_on_where_the_file_that_plays_ends() {
+    let (dir, [a, _, c], mut set, first) = heard("set-other-song");
+    let from = first.cut.unwrap();
+    assert!(set.begin_again(&playing(&a, &first, from), entry(3, &c), &Wish::Other(Vec::new())).unwrap());
+    assert_eq!(set.current().map(|e| e.id), Some(3));
+    let made = set.make(None).unwrap();
+    let (mixed, old) = (read(&made.song.file), read(&a));
+    let cut = read(&first.song.file).len();
+    assert_eq!(cut as u64, from * 2);
+    assert_eq!(mixed[..8], old[cut..cut + 8]);
+    assert!((made.opening.unwrap().place - from as f64 / f64::from(RATE)).abs() < 1e-6);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_kind_that_is_not_wanted_does_not_come_and_what_cannot_be_later_stays() {
+    let (dir, [a, b, _], mut set, first) = heard("set-other-kind");
+    let from = first.cut.unwrap();
+    let here = playing(&a, &first, from);
+    // The change that is ready is at the end of the song: there is no place behind it, and the set is where it was.
+    assert!(!set.begin_again(&here, entry(9, &b), &Wish::Later(19.5)).unwrap());
+    assert_eq!(set.current().map(|e| e.id), Some(2));
+    let kind = set.make(None).unwrap().kind.unwrap();
+    // Every kind that came is not wanted, until there is none left.
+    let mut unwanted = vec![kind];
+    while set.begin_again(&here, entry(2, &b), &Wish::Other(unwanted.clone())).unwrap() {
+        let kind = set.make(None).unwrap().kind.unwrap();
+        assert!(!unwanted.contains(&kind), "{kind:?} again, not wanted: {unwanted:?}");
+        unwanted.push(kind);
+    }
     let _ = std::fs::remove_dir_all(dir);
 }

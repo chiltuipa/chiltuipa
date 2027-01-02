@@ -13,6 +13,123 @@ msgstr " Radio Browser ({}) · {}"
 msgid " Search asks Radio Browser ({}) only when you press Enter."
 msgstr " 検索は Enter を押したときだけ Radio Browser ({}) に問い合わせます。"
 
+msgid "A line or a phrase ends there, and the next song starts strongly."
+msgstr "そこで歌詞やフレーズが終わり、次の曲が力強く始まります。"
+
+msgid "Change at {}, in {}: {}"
+msgstr "{} で切り替え、あと {}: {}"
+
+msgid "Change at {}: {}"
+msgstr "{} で切り替え: {}"
+
+msgid "Change to the next song now"
+msgstr "今すぐ次の曲へ切り替える"
+
+msgid "DJ mode is off. :dj switches it on."
+msgstr "DJモードはオフです。:dj でオンにします。"
+
+msgid "DJ mode: mix the songs into each other, and open the page that says what comes; change now, later or in another way, or leave the next song out"
+msgstr "DJモード: 曲どうしをミックスし、次に何が来るかを示すページを開きます。今すぐ、あとで、別の方法で切り替えるか、次の曲を外します"
+
+msgid "It is too late for that: the change is about to begin."
+msgstr "もう間に合いません。まもなく切り替えが始まります。"
+
+msgid "Leave the next song out of the queue"
+msgstr "次の曲をキューから外す"
+
+msgid "Left out of the queue: {}"
+msgstr "キューから外しました: {}"
+
+msgid "Let the change come later"
+msgstr "切り替えを遅らせる"
+
+msgid "Looking for a later place."
+msgstr "あとの場所を探しています。"
+
+msgid "Looking for another kind of change."
+msgstr "別の切り替え方を探しています。"
+
+msgid "Next: {}"
+msgstr "次の曲: {}"
+
+msgid "No other kind of change fits these two songs."
+msgstr "この2曲に合う別の切り替え方はありません。"
+
+msgid "Nothing better fits these two songs."
+msgstr "この2曲にはこれより合うものがありません。"
+
+msgid "Nothing is planned. There may be no next song, or one that cannot be mixed."
+msgstr "予定はありません。次の曲がないか、ミックスできない曲かもしれません。"
+
+msgid "Playing: {}"
+msgstr "再生中: {}"
+
+msgid "Switch DJ mode on and open its page: what comes next, when and why"
+msgstr "DJモードをオンにしてそのページを開く: 次に何が、いつ、なぜ来るか"
+
+msgid "Switch DJ mode on or off"
+msgstr "DJモードのオン・オフを切り替える"
+
+msgid "Take another kind of change"
+msgstr "別の切り替え方にする"
+
+msgid "The change cannot come later: the song ends there."
+msgstr "これ以上遅くはできません。そこで曲が終わります。"
+
+msgid "The change comes in a few seconds."
+msgstr "数秒後に切り替わります。"
+
+msgid "The ending of this song is played out first."
+msgstr "この曲の終わりを最後まで流してからつなぎます。"
+
+msgid "The music stops after this song, so no change comes."
+msgstr "この曲のあとで再生が止まるため、切り替えはありません。"
+
+msgid "The next song begins almost bare, and the notes fit."
+msgstr "次の曲は音数少なく始まり、音も合っています。"
+
+msgid "The next song follows at the end of this one. Here it can only come now."
+msgstr "次の曲はこの曲の終わりに続きます。ここでは今すぐの切り替えだけができます。"
+
+msgid "The next song is being prepared."
+msgstr "次の曲を準備しています。"
+
+msgid "The next song is still being prepared. Try again in a moment."
+msgstr "次の曲はまだ準備中です。少ししてからもう一度試してください。"
+
+msgid "The tempos and the notes fit, and no two voices meet."
+msgstr "テンポと音が合い、歌声も重なりません。"
+
+msgid "The tempos are too far apart to play together."
+msgstr "テンポが離れすぎていて、一緒には流せません。"
+
+msgid "There is no next song in the queue."
+msgstr "キューに次の曲がありません。"
+
+msgid "These songs follow each other on the album."
+msgstr "この2曲はアルバムで続いています。"
+
+msgid "These two songs cannot be mixed. The next one follows at the end of this one."
+msgstr "この2曲はミックスできません。次の曲はこの曲の終わりに続きます。"
+
+msgid "This song ends on a hit or a long chord."
+msgstr "この曲は一打か長い和音で終わります。"
+
+msgid "This song fades out by itself."
+msgstr "この曲は自然にフェードアウトします。"
+
+msgid "Too little is known for sure about these two songs."
+msgstr "この2曲について確かなことがあまり分かっていません。"
+
+msgid "Use :dj, or :dj with on, off, now, later, other or skip"
+msgstr ":dj、または :dj に on、off、now、later、other、skip を付けて使います"
+
+msgid "Why: {}"
+msgstr "理由: {}"
+
+msgid "You asked for it."
+msgstr "あなたが指定しました。"
+
 msgid "\"{}\" could not be removed now; another removal may be under way."
 msgstr "「{}」を今は削除できません。別の削除が進行中の可能性があります。"
 
@@ -2090,9 +2207,6 @@ msgstr ":block genre NAME か :unblock genre NAME を使います。B はアー�
 msgid "Use :discover on, :discover off or :discover again"
 msgstr ":discover on、:discover off、:discover again を使います"
 
-msgid "Use :dj, :dj on or :dj off"
-msgstr ":dj、:dj on、:dj off のいずれかを使ってください"
-
 msgid "Use :enter play or :enter open"
 msgstr ":enter play か :enter open を使います"
 
@@ -2175,6 +2289,12 @@ msgstr[0] "あなたの評価 5 点中 {}"
 msgid "Your music server could not be read on in the background. The reading starts over next time."
 msgstr "音楽サーバーの読み込みをバックグラウンドで続けられませんでした。次回は最初から読み込みます。"
 
+msgid "a clean cut on the beat"
+msgstr "拍に合わせてすっぱり切り替え"
+
+msgid "a short fade"
+msgstr "短いフェード"
+
 msgid "album"
 msgstr "アルバム"
 
@@ -2203,6 +2323,15 @@ msgstr "ブロックしたアーティストにより残りが除外されまし
 
 msgid "blocked, list off"
 msgstr "ブロック、リストはオフ"
+
+msgid "both songs play together and the bass changes over once"
+msgstr "2曲が一緒に流れ、低音が一度入れ替わる"
+
+msgid "both songs play together for a while"
+msgstr "しばらく2曲が一緒に流れる"
+
+msgid "both songs play together, one twice as fast as the other"
+msgstr "2曲が一緒に流れ、片方はもう片方の2倍の速さ"
 
 msgid "by {}"
 msgid_plural "by {}"
@@ -2436,6 +2565,9 @@ msgstr "swarm の言葉はテキストでなければなりません。"
 msgid "takes only tracks of its own source"
 msgstr "同じ提供元のトラックのみ"
 
+msgid "the last beat echoes and the next song drops in"
+msgstr "最後の拍が響き、次の曲が入る"
+
 msgid "the library has no more fitting music"
 msgstr "ライブラリに合う曲がこれ以上ありません"
 
@@ -2450,6 +2582,12 @@ msgstr[0] "ライブラリには {} 曲しかありません"
 msgid "the limit for each artist and album left out more songs that fit"
 msgstr "アーティストとアルバムごとの上限のため、ほかの合う曲は入りませんでした"
 
+msgid "the next song follows at the end of this one"
+msgstr "次の曲はこの曲の終わりに続く"
+
+msgid "the next song starts on the last hit"
+msgstr "最後の一打で次の曲が始まる"
+
 msgid "the player never upgrades the library; run `chiltuipa --upgrade-library`"
 msgstr "プレーヤーはライブラリをアップグレードしません。`chiltuipa --upgrade-library` を実行してください"
 
@@ -2458,6 +2596,9 @@ msgstr "プレイリスト独自の順"
 
 msgid "the song has no genre tag, and a tag would bring in more"
 msgstr "この曲にはジャンルのタグがありません。タグを付けると曲が増えます"
+
+msgid "the songs follow each other as on the record"
+msgstr "レコードと同じように曲が続く"
 
 msgid "there is no private folder for its log"
 msgstr "ログ用の非公開フォルダーがありません"
@@ -2700,6 +2841,9 @@ msgstr "↑↓ 移動 · Enter 再生 · Space 停止/開始 · a 保存 · A �
 
 msgid "↑↓ move · Enter play · a save · s search again · Esc back"
 msgstr "↑↓ 移動 · Enter 再生 · a 保存 · s 再検索 · Esc 戻る"
+
+msgid "↑↓ move · o on or off · c change now · w later · a another kind · x leave out · Esc close"
+msgstr "↑↓ 移動 · o オン/オフ · c 今すぐ切り替え · w あとで · a 別の方法 · x 外す · Esc 閉じる"
 
 msgid "↑↓ move · ←→ list · u take off · C clear · s on or off · Esc close"
 msgstr "↑↓ 移動 · ←→ リスト · u 解除 · C 全消去 · s オン/オフ · Esc 閉じる"

@@ -5968,5 +5968,149 @@ msgstr "DJ 모드가 꺼졌습니다: {}"
 msgid "Changed"
 msgstr "변경됨"
 
-msgid "Use :dj, :dj on or :dj off"
-msgstr ":dj, :dj on 또는 :dj off 를 쓰세요"
+msgid "A line or a phrase ends there, and the next song starts strongly."
+msgstr "그곳에서 가사나 악구가 끝나고 다음 곡이 힘차게 시작합니다."
+
+msgid "Change at {}, in {}: {}"
+msgstr "{}에 전환, 남은 시간 {}: {}"
+
+msgid "Change at {}: {}"
+msgstr "{}에 전환: {}"
+
+msgid "Change to the next song now"
+msgstr "지금 다음 곡으로 전환"
+
+msgid "DJ mode is off. :dj switches it on."
+msgstr "DJ 모드가 꺼져 있습니다. :dj 로 켭니다."
+
+msgid "DJ mode: mix the songs into each other, and open the page that says what comes; change now, later or in another way, or leave the next song out"
+msgstr "DJ 모드: 곡을 서로 믹스하고 다음에 올 내용을 알려 주는 페이지를 엽니다. 지금, 나중에 또는 다른 방식으로 전환하거나 다음 곡을 뺍니다"
+
+msgid "It is too late for that: the change is about to begin."
+msgstr "너무 늦었습니다. 곧 전환이 시작됩니다."
+
+msgid "Leave the next song out of the queue"
+msgstr "다음 곡을 대기열에서 빼기"
+
+msgid "Left out of the queue: {}"
+msgstr "대기열에서 뺐습니다: {}"
+
+msgid "Let the change come later"
+msgstr "전환을 늦추기"
+
+msgid "Looking for a later place."
+msgstr "더 뒤의 위치를 찾고 있습니다."
+
+msgid "Looking for another kind of change."
+msgstr "다른 전환 방식을 찾고 있습니다."
+
+msgid "Next: {}"
+msgstr "다음 곡: {}"
+
+msgid "No other kind of change fits these two songs."
+msgstr "이 두 곡에 맞는 다른 전환 방식이 없습니다."
+
+msgid "Nothing better fits these two songs."
+msgstr "이 두 곡에 더 잘 맞는 것이 없습니다."
+
+msgid "Nothing is planned. There may be no next song, or one that cannot be mixed."
+msgstr "예정된 것이 없습니다. 다음 곡이 없거나 믹스할 수 없는 곡일 수 있습니다."
+
+msgid "Playing: {}"
+msgstr "재생 중: {}"
+
+msgid "Switch DJ mode on and open its page: what comes next, when and why"
+msgstr "DJ 모드를 켜고 그 페이지 열기: 다음에 무엇이 언제 왜 오는지"
+
+msgid "Switch DJ mode on or off"
+msgstr "DJ 모드 켜기 또는 끄기"
+
+msgid "Take another kind of change"
+msgstr "다른 전환 방식 쓰기"
+
+msgid "The change cannot come later: the song ends there."
+msgstr "전환을 더 늦출 수 없습니다. 그곳에서 곡이 끝납니다."
+
+msgid "The change comes in a few seconds."
+msgstr "몇 초 뒤에 전환됩니다."
+
+msgid "The ending of this song is played out first."
+msgstr "이 곡의 끝부분을 먼저 다 들려줍니다."
+
+msgid "The music stops after this song, so no change comes."
+msgstr "이 곡 뒤에 음악이 멈추므로 전환이 없습니다."
+
+msgid "The next song begins almost bare, and the notes fit."
+msgstr "다음 곡이 거의 반주 없이 시작하고 음도 어울립니다."
+
+msgid "The next song follows at the end of this one. Here it can only come now."
+msgstr "다음 곡은 이 곡이 끝나면 이어집니다. 여기서는 지금 전환만 할 수 있습니다."
+
+msgid "The next song is being prepared."
+msgstr "다음 곡을 준비하고 있습니다."
+
+msgid "The next song is still being prepared. Try again in a moment."
+msgstr "다음 곡을 아직 준비하고 있습니다. 잠시 뒤 다시 시도하세요."
+
+msgid "The tempos and the notes fit, and no two voices meet."
+msgstr "빠르기와 음이 어울리고 두 목소리가 겹치지 않습니다."
+
+msgid "The tempos are too far apart to play together."
+msgstr "빠르기 차이가 너무 커서 함께 재생할 수 없습니다."
+
+msgid "There is no next song in the queue."
+msgstr "대기열에 다음 곡이 없습니다."
+
+msgid "These songs follow each other on the album."
+msgstr "앨범에서 이어지는 곡들입니다."
+
+msgid "These two songs cannot be mixed. The next one follows at the end of this one."
+msgstr "이 두 곡은 믹스할 수 없습니다. 다음 곡은 이 곡이 끝나면 이어집니다."
+
+msgid "This song ends on a hit or a long chord."
+msgstr "이 곡은 한 번의 타격이나 긴 화음으로 끝납니다."
+
+msgid "This song fades out by itself."
+msgstr "이 곡은 스스로 페이드아웃됩니다."
+
+msgid "Too little is known for sure about these two songs."
+msgstr "이 두 곡에 대해 확실히 아는 것이 너무 적습니다."
+
+msgid "Use :dj, or :dj with on, off, now, later, other or skip"
+msgstr ":dj 또는 :dj 뒤에 on, off, now, later, other, skip 을 쓰세요"
+
+msgid "Why: {}"
+msgstr "이유: {}"
+
+msgid "You asked for it."
+msgstr "직접 요청했습니다."
+
+msgid "a clean cut on the beat"
+msgstr "박자에 맞춘 깔끔한 전환"
+
+msgid "a short fade"
+msgstr "짧은 페이드"
+
+msgid "both songs play together and the bass changes over once"
+msgstr "두 곡이 함께 재생되고 베이스가 한 번 바뀜"
+
+msgid "both songs play together for a while"
+msgstr "두 곡이 한동안 함께 재생됨"
+
+msgid "both songs play together, one twice as fast as the other"
+msgstr "두 곡이 함께 재생되며 한 곡이 다른 곡보다 두 배 빠름"
+
+msgid "the last beat echoes and the next song drops in"
+msgstr "마지막 박이 메아리치고 다음 곡이 들어옴"
+
+msgid "the next song follows at the end of this one"
+msgstr "다음 곡은 이 곡이 끝나면 이어짐"
+
+msgid "the next song starts on the last hit"
+msgstr "마지막 타격에 다음 곡이 시작됨"
+
+msgid "the songs follow each other as on the record"
+msgstr "음반에서처럼 곡이 이어짐"
+
+msgid "↑↓ move · o on or off · c change now · w later · a another kind · x leave out · Esc close"
+msgstr "↑↓ 이동 · o 켜기/끄기 · c 지금 전환 · w 나중에 · a 다른 방식 · x 빼기 · Esc 닫기"

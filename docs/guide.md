@@ -102,7 +102,7 @@ To see and change what is in your library, open one of these pages by its name o
 - `:plugins`: streaming, catalog and helper plugins.
 - `:settings` (or `:go settings`): every setting, its value and an explanation. Enter changes it, or opens the page where it is changed (your servers, folders, plugins, outputs).
 
-Every named page opens both as `:NAME` and as `:go NAME` (`:settings`, `:outputs`, `:plugins`, `:servers`, `:folders`, `:blacklist`, `:radio`, `:lyrics`, `:playlists`, `:home`, `:language`, `:info`). `:go album`, `:go artist` and `:go library` keep Chilpa's own meaning (the playing song's album or artist, and the library).
+Every named page opens both as `:NAME` and as `:go NAME` (`:settings`, `:outputs`, `:plugins`, `:servers`, `:folders`, `:blacklist`, `:radio`, `:dj`, `:lyrics`, `:playlists`, `:home`, `:language`, `:info`). `:go album`, `:go artist` and `:go library` keep Chilpa's own meaning (the playing song's album or artist, and the library).
 
 ## First start without music
 
@@ -398,7 +398,7 @@ These actions work on every page (and in the immersive view over a page), using 
 | `:stopafter`, `:stopafter on`, `:stopafter off` | toggle stopping playback after the current track finishes, keeping the queue intact |
 | `:loop a`, `:loop b`, `:loop off` | repeat a part of the track |
 | `:infinite on`, `:infinite off`, `E` on the Song Swarm page | Chilpa's infinite play: it adds songs like the last one when the queue runs out |
-| `:dj`, `:dj on`, `:dj off` | DJ mode: the songs that follow are mixed into each other ([DJ mode](#dj-mode)) |
+| `:dj` | DJ mode: the songs that follow are mixed into each other ([DJ mode](#dj-mode)) |
 | `:skipsilent on` | leave runs of silent filler tracks out of playback |
 | `:language`, `:go language` | choose the display language (saves it) |
 | `:playlist new NAME RULES` | make a smart playlist from rules (for example `:playlist new "90s" year:1990..1999`) |
@@ -452,7 +452,8 @@ Type `:`. Tab completes. A short beginning runs the one command that begins so (
 | `:mute` | mute or unmute |
 | `:sleep 30`, `:sleep end`, `:sleep off` | stop playback after 30 minutes (a day at most), whatever is played until then, or at the end of the current track (same as `:stopafter on`); take it back. The time left shows beside the volume; a network speaker that refuses the stop is told again, and named when it never confirms it; a computer that sleeps itself stops the clock too |
 | `:stopafter`, `:stopafter on`, `:stopafter off` | stop playback cleanly after the current track finishes, keep the queue intact, and reset the flag automatically. Shows "Stop after track" beside the volume, announces changes once to screen readers, and works with the background player (`:detach`) |
-| `:dj`, `:dj on`, `:dj off` | DJ mode on or off; the song that plays is not disturbed either way ([DJ mode](#dj-mode)) |
+| `:dj`, `:dj on`, `:dj off` | DJ mode: `:dj` turns it on and opens its page; the song that plays is not disturbed by on or off ([DJ mode](#dj-mode)) |
+| `:dj now`, `:dj later`, `:dj other`, `:dj skip` | change now, later or in another way, or leave the next song out |
 | `:search night` | search; `/` does the same |
 | `:search artist mountain`, `:search song: Mississippi Queen` | words before the text narrow a search: `song` (`track`, `title`), `artist`, `album`, `genre`, `year` or the name of a source, with or without a colon, any case, also together (`artist:mountain mississippi`); the sources are sent the text without them; without a colon a title that begins so ("Song 2") is found too; a slip ("Missippi Queen") is mended once and the page says what it showed; Tab completes the word, and a line under the field names them the first three times |
 | `:filter bo` | filter the library; `:filter` alone clears it |
@@ -850,11 +851,22 @@ Only Orca in one terminal (VTE) was tested; braille displays and other screen re
 
 ## DJ mode
 
-`:dj` turns DJ mode on. The song that plays goes on untouched; the songs behind it in the queue are mixed into each other, each change chosen for its two songs: a blend with the beats together in which the bass changes over once, a clean cut, an echo and a drop, or the next song on the last hit. `:dj` again, or `:dj off`, turns it off: the song that plays goes on to its end, and then the songs that have not played yet follow in the order they had before, with the same samples as without DJ mode.
+`:dj` turns DJ mode on and opens its page. The song that plays goes on untouched; the songs behind it in the queue are mixed into each other, each change chosen for its two songs: a blend with the beats together in which the bass changes over once, a clean cut, an echo and a drop, or the next song on the last hit. `:dj off`, or `o` on the page, turns it off: the song that plays goes on to its end, and then the songs that have not played yet follow in the order they had before, with the same samples as without DJ mode.
 
 - **The order.** The next song is the one with the nearest tempo among the next eight, so the tempo moves in small steps. Songs of one album that stand one behind the other stay together and in their order, and are joined as on the record.
 - **Plain where it is not sure.** When the beats of a song are not certain the change is a short fade or a plain join. A song it cannot read, one longer than 20 minutes, a song of a music server and a DSD file are played as they are, and the mix begins again behind them.
 - **Loudness.** The songs are made as loud as the one the set began with, and never louder than they are. An album keeps its own differences.
+- **The page.** `:dj` or `:go dj` shows what plays, what comes next, when the change comes, what it is and why it was chosen. Esc closes the page, and DJ mode goes on.
+
+  | Key | Command | What it does |
+  | --- | --- | --- |
+  | `o` | `:dj on`, `:dj off` | DJ mode on or off |
+  | `c` | `:dj now` | changes to the next song in a few seconds, as soon as the change is written |
+  | `w` | `:dj later` | looks for a later place for the change |
+  | `a` | `:dj other` | takes another kind of change; each press leaves out one more kind |
+  | `x` | `:dj skip` | takes the next song out of the queue; the one behind it comes instead |
+
+  What was ready stays until the new change is there, so the music goes on whatever you press. When nothing else fits, the page says so and the change stays as it was.
 - **What you see.** Title, cover, place and media keys are those of the song you hear, and beside the volume stands what comes next. The line about the sound says that DJ mode changed it. Queue, favourites and ratings work on your songs, not on the mixed files. `:next` goes to the next song with its change; a song you choose in the queue starts at its own beginning, without one.
 - **The window may go.** After `:q` the player in the background mixes on, and `:dj off` in any window of it ends it.
 - **The disk.** Each mixed song is written into the cache folder before it plays (about 10 MB for a minute of CD sound, twice to three times that for finer sound or lossy files) and deleted after it. Two or three songs are there at a time, and none when DJ mode is off.

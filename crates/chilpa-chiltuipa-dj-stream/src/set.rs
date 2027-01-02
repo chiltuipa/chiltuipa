@@ -15,8 +15,10 @@ use crate::render::{render_sheet_with_sources, DeckReader, RenderOptions};
 use crate::source::{AudioFormat, AudioSource, FileSource, ReadState};
 use crate::wav::{SampleOut, StreamSink, WavSink};
 pub use chilpa_chiltuipa_beats::{Model as BeatsModel, THREAD as BEATS_THREAD};
-use chilpa_chiltuipa_dj::{Change, Kind, MixSheet, Song, SongNotes};
+pub use chilpa_chiltuipa_dj::Kind;
+use chilpa_chiltuipa_dj::{Change, MixSheet, Song, SongNotes};
 use chilpa_chiltuipa_dj_plan as plan;
+pub use chilpa_chiltuipa_dj_plan::Reason;
 pub use chilpa_chiltuipa_voices::Model as VoicesModel;
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -36,6 +38,8 @@ const SURE: f64 = 0.6;
 const BEATS_LEAST: usize = 8;
 /// The set is not made softer than this because it began with a soft song, in LUFS.
 const SOFTEST: f64 = -20.0;
+/// A change that shall come later begins at least this much later, in seconds.
+const LATER: f64 = 8.0;
 const CHANNELS: usize = 2;
 const TOO_LONG: &str = "the song is longer than 20 minutes";
 
@@ -89,6 +93,40 @@ impl Part {
     }
 }
 
+/// The change a file begins with.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Opening {
+    /// The place in the song before that is heard at the first second of the file.
+    pub place: f64,
+    /// The seconds of the file at which the change begins and at which it is over. Until it begins only the song before is
+    /// heard.
+    pub begin: f64,
+    pub end: f64,
+    pub why: Reason,
+}
+
+/// The song that is heard, when the change out of it is planned once more.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Playing {
+    pub entry: Entry,
+    /// What it is played at ([`Made::gain`]; 1 for a file that is not of a set).
+    pub gain: f64,
+    /// The first frame of it that may be in the next song's file, in the rate of the set. Where the file that plays ends
+    /// ([`Made::cut`]), or for [`Wish::Now`] any place before that.
+    pub from: u64,
+}
+
+/// What the listener wants of a change that is planned once more.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Wish {
+    /// The next song as soon as it can be.
+    Now,
+    /// Later than at this place of the song that is heard.
+    Later(f64),
+    /// Some change that is none of these kinds.
+    Other(Vec<Kind>),
+}
+
 /// A song that is ready to be played.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Made {
@@ -98,6 +136,12 @@ pub struct Made {
     pub tail: Option<Part>,
     /// The change into this song; `None` for the first one, which follows without one.
     pub kind: Option<Kind>,
+    /// Where that change is in the file, and why it was chosen.
+    pub opening: Option<Opening>,
+    /// What the song is played at, a factor.
+    pub gain: f64,
+    /// The frame of the song at which its first file ends, when it does not have all of it.
+    pub cut: Option<u64>,
     /// The length of the song itself, in seconds.
     pub length: f64,
     /// The loudness of the set it was made for, in LUFS.
@@ -149,6 +193,8 @@ pub struct SetMaker {
     /// What was found out about the songs of the queue; the error is kept too, so nothing is tried twice.
     known: HashMap<PathBuf, std::result::Result<Arc<SongNotes>, Error>>,
     current: Option<Current>,
+    /// Why the change into the current song was chosen.
+    why: Reason,
     written: u64,
 }
 
@@ -157,7 +203,7 @@ impl SetMaker {
     /// and does not write over any. When `stop` is set, a call that is under way returns an
     /// error soon.
     pub fn new(dir: PathBuf, sound: Sound, models: Models, stop: Arc<AtomicBool>) -> SetMaker {
-        SetMaker { dir, sound, reference: plan::LOUDNESS, models, stop, known: HashMap::new(), current: None, written: 0 }
+        SetMaker { dir, sound, reference: plan::LOUDNESS, models, stop, known: HashMap::new(), current: None, why: Reason::NothingKnown, written: 0 }
     }
 
     /// The files written from now on are like this: the song the set goes on behind may have another rate.
@@ -235,6 +281,53 @@ impl SetMaker {
         Ok(())
     }
 
+    /// Plans the change out of the song that is heard into `next` once more, as the listener wants it. `next` is the
+    /// current song then, and [`make`](SetMaker::make) writes its file, which begins with the frame `playing.from`, or for
+    /// [`Wish::Now`] with the one where the change begins. False when there is no such change; then nothing is different.
+    pub fn begin_again(&mut self, playing: &Playing, next: Entry, wish: &Wish) -> Result<bool> {
+        let (old, new) = (self.look(&playing.entry.file)?, self.look(&next.file)?);
+        let rate = f64::from(self.sound.rate);
+        let from = playing.from as f64 / rate;
+        let mut desk = plan::Desk::new(planned(&playing.entry, &old), [planned(&next, &new)]);
+        let length = desk.playing().length;
+        desk.jumped(match wish {
+            Wish::Now => from,
+            Wish::Later(than) => than + LATER,
+            // The file is written long before it is heard, so a change may begin where the file that plays ends.
+            Wish::Other(_) => from - plan::PREPARE - 1.0,
+        });
+        if *wish == Wish::Now && !desk.skip() { return Ok(false); }
+        let mut found = None;
+        for _ in 0..=plan::TRIES {
+            let Some(ready) = desk.ready() else { break };
+            let apart = drift(&ready.change) > DRIFT_MOST;
+            let change = as_planned(ready.change.clone(), length)?;
+            let unwanted = matches!(wish, Wish::Other(kinds) if kinds.contains(&change.kind));
+            // The place was rounded to a frame.
+            let too_early = first_needed(&change) < from - 1.0 / rate;
+            let fault = match (unwanted, too_early, apart) {
+                (true, _, _) => plan::Fault::Unwanted,
+                (_, true, _) => plan::Fault::TailCut,
+                (_, _, true) => plan::Fault::DrumsApart,
+                _ => {
+                    found = Some((change, ready.why));
+                    break;
+                }
+            };
+            if !desk.refuse(fault) { break; }
+        }
+        let Some((change, why)) = found else { return Ok(false) };
+        if matches!(wish, Wish::Later(than) if change.leave.begin < than + LATER / 2.0) { return Ok(false); }
+
+        let gain = if playing.entry.leads_to(&next) { playing.gain } else { self.gain(&new) };
+        let cut = if *wish == Wish::Now { (first_needed(&change) * rate).round() as u64 } else { playing.from };
+        desk.changed(change.enter.from);
+        let incoming = Some(Incoming { old: playing.entry.file.clone(), old_gain: playing.gain, cut, change });
+        self.current = Some(Current { entry: next, gain, length: new.duration.unwrap_or(0.0), desk, incoming });
+        self.why = why;
+        Ok(true)
+    }
+
     /// The song that is made next.
     pub fn current(&self) -> Option<&Entry> { self.current.as_ref().map(|c| &c.entry) }
 
@@ -257,6 +350,7 @@ impl SetMaker {
             None => None,
         };
         let cut = leaving.as_ref().map(|change| (first_needed(change) * rate).round() as u64);
+        let next_why = current.desk.ready().map_or(Reason::NothingKnown, |ready| ready.why);
 
         self.written += 1;
         let (song_file, tail_file) = (self.dir.join(format!("{}-song.wav", self.written)), self.dir.join(format!("{}-tail.wav", self.written)));
@@ -273,7 +367,8 @@ impl SetMaker {
         };
         files.0.clear();
         let kind = current.incoming.as_ref().map(|i| i.change.kind);
-        let made = Made { id: current.entry.id, song, tail, kind, length: current.length, loudness: self.reference };
+        let opening = current.incoming.as_ref().map(|incoming| opening(&incoming.change, incoming.cut as f64 / rate, self.why));
+        let made = Made { id: current.entry.id, song, tail, kind, opening, gain: current.gain, cut, length: current.length, loudness: self.reference };
 
         if let (Some((entry, notes)), Some(change), Some(cut)) = (next, leaving, cut) {
             // Songs that follow each other on an album keep their loudness, as on the record.
@@ -283,6 +378,7 @@ impl SetMaker {
             desk.changed(change.enter.from);
             let incoming = Some(Incoming { old: current.entry.file, old_gain: current.gain, cut, change });
             self.current = Some(Current { entry, gain, length, desk, incoming });
+            self.why = next_why;
         }
         Ok(made)
     }
@@ -437,10 +533,15 @@ fn leave(desk: &mut plan::Desk, next: plan::Song) -> Result<Change> {
         let fault = if drift(&ready.change) > DRIFT_MOST { plan::Fault::DrumsApart } else { break };
         if !desk.refuse(fault) { break; }
     }
-    let Some(change) = desk.ready().map(|ready| at_own_speed(ready.change.clone())) else { return Err(Error::NoSongs) };
-    let sheet = sheet_from_plan(&plan::MixSheet { songs: Vec::new(), changes: vec![change] });
+    let Some(change) = desk.ready().map(|ready| ready.change.clone()) else { return Err(Error::NoSongs) };
+    as_planned(change, free)
+}
+
+/// A change of the planner as the mixer plays it, out of a song of `length` seconds.
+fn as_planned(change: plan::Change, length: f64) -> Result<Change> {
+    let sheet = sheet_from_plan(&plan::MixSheet { songs: Vec::new(), changes: vec![at_own_speed(change)] });
     let Some(mut change) = sheet.changes.into_iter().next() else { return Err(Error::NoSongs) };
-    change.leave.end = change.leave.end.min(free);
+    change.leave.end = change.leave.end.min(length);
     Ok(change)
 }
 
@@ -469,6 +570,15 @@ fn drift(change: &plan::Change) -> f64 {
 fn first_needed(change: &Change) -> f64 {
     let joint = 2.0 * JOINT_MS / 1000.0;
     change.repeats.iter().map(|r| r.from - joint).fold(change.leave.begin, f64::min).max(0.0)
+}
+
+/// Where the change is in a file that begins at `place` of the old song.
+fn opening(change: &Change, place: f64, why: Reason) -> Opening {
+    let begin = (change.leave.begin - place).max(0.0);
+    let echoes = change.repeats.iter().map(|r| r.at + r.every * f64::from(r.times));
+    let points = [change.enter.gain.last(), change.enter.speed.last()].into_iter().flatten().map(|p| p.at);
+    let lasts = echoes.chain(points).fold((change.leave.end - change.leave.begin).max(change.enter.after), f64::max);
+    Opening { place, begin, end: begin + lasts, why }
 }
 
 fn same_album(a: &Entry, b: &Entry) -> bool { matches!((a.album, b.album), (Some(a), Some(b)) if a.0 == b.0) }

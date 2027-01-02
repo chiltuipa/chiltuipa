@@ -13,6 +13,123 @@ msgstr " Radio Browser ({}) · {}"
 msgid " Search asks Radio Browser ({}) only when you press Enter."
 msgstr " Поиск обращается к Radio Browser ({}), только когда вы нажимаете Enter."
 
+msgid "A line or a phrase ends there, and the next song starts strongly."
+msgstr "Там кончается строка или фраза, а следующая песня начинается сильно."
+
+msgid "Change at {}, in {}: {}"
+msgstr "Переход на {}, через {}: {}"
+
+msgid "Change at {}: {}"
+msgstr "Переход на {}: {}"
+
+msgid "Change to the next song now"
+msgstr "Перейти к следующей песне сейчас"
+
+msgid "DJ mode is off. :dj switches it on."
+msgstr "Режим DJ выключен. :dj включает его."
+
+msgid "DJ mode: mix the songs into each other, and open the page that says what comes; change now, later or in another way, or leave the next song out"
+msgstr "Режим DJ: сводить песни друг с другом и открыть страницу о том, что будет дальше; перейти сейчас, позже или иначе либо пропустить следующую песню"
+
+msgid "It is too late for that: the change is about to begin."
+msgstr "Уже поздно: переход вот-вот начнётся."
+
+msgid "Leave the next song out of the queue"
+msgstr "Убрать следующую песню из очереди"
+
+msgid "Left out of the queue: {}"
+msgstr "Убрано из очереди: {}"
+
+msgid "Let the change come later"
+msgstr "Сделать переход позже"
+
+msgid "Looking for a later place."
+msgstr "Ищется более позднее место."
+
+msgid "Looking for another kind of change."
+msgstr "Ищется другой вид перехода."
+
+msgid "Next: {}"
+msgstr "Далее: {}"
+
+msgid "No other kind of change fits these two songs."
+msgstr "Другой вид перехода этим двум песням не подходит."
+
+msgid "Nothing better fits these two songs."
+msgstr "Ничего лучше этим двум песням не подходит."
+
+msgid "Nothing is planned. There may be no next song, or one that cannot be mixed."
+msgstr "Ничего не запланировано. Возможно, следующей песни нет или её нельзя свести."
+
+msgid "Playing: {}"
+msgstr "Играет: {}"
+
+msgid "Switch DJ mode on and open its page: what comes next, when and why"
+msgstr "Включить режим DJ и открыть его страницу: что будет дальше, когда и почему"
+
+msgid "Switch DJ mode on or off"
+msgstr "Включить или выключить режим DJ"
+
+msgid "Take another kind of change"
+msgstr "Взять другой вид перехода"
+
+msgid "The change cannot come later: the song ends there."
+msgstr "Переход не может быть позже: там песня кончается."
+
+msgid "The change comes in a few seconds."
+msgstr "Переход будет через несколько секунд."
+
+msgid "The ending of this song is played out first."
+msgstr "Сначала доигрывается концовка этой песни."
+
+msgid "The music stops after this song, so no change comes."
+msgstr "После этой песни музыка остановится, поэтому перехода не будет."
+
+msgid "The next song begins almost bare, and the notes fit."
+msgstr "Следующая песня начинается почти без сопровождения, и ноты подходят."
+
+msgid "The next song follows at the end of this one. Here it can only come now."
+msgstr "Следующая песня начнётся в конце этой. Здесь её можно включить только сейчас."
+
+msgid "The next song is being prepared."
+msgstr "Следующая песня готовится."
+
+msgid "The next song is still being prepared. Try again in a moment."
+msgstr "Следующая песня ещё готовится. Повторите чуть позже."
+
+msgid "The tempos and the notes fit, and no two voices meet."
+msgstr "Темп и ноты подходят, и два голоса не звучат вместе."
+
+msgid "The tempos are too far apart to play together."
+msgstr "Темпы слишком разные, чтобы звучать вместе."
+
+msgid "There is no next song in the queue."
+msgstr "В очереди нет следующей песни."
+
+msgid "These songs follow each other on the album."
+msgstr "Эти песни идут подряд на альбоме."
+
+msgid "These two songs cannot be mixed. The next one follows at the end of this one."
+msgstr "Эти две песни нельзя свести. Следующая начнётся в конце этой."
+
+msgid "This song ends on a hit or a long chord."
+msgstr "Эта песня кончается ударом или долгим аккордом."
+
+msgid "This song fades out by itself."
+msgstr "Эта песня затихает сама."
+
+msgid "Too little is known for sure about these two songs."
+msgstr "Об этих двух песнях слишком мало известно наверняка."
+
+msgid "Use :dj, or :dj with on, off, now, later, other or skip"
+msgstr "Команды: :dj или :dj с on, off, now, later, other или skip"
+
+msgid "Why: {}"
+msgstr "Почему: {}"
+
+msgid "You asked for it."
+msgstr "Так решили вы."
+
 msgid "\"{}\" could not be removed now; another removal may be under way."
 msgstr "Сейчас не удалось удалить «{}»; возможно, идёт другое удаление."
 
@@ -2248,9 +2365,6 @@ msgstr "Команды :block genre NAME или :unblock genre NAME; B блок�
 msgid "Use :discover on, :discover off or :discover again"
 msgstr "Команды :discover on, :discover off или :discover again"
 
-msgid "Use :dj, :dj on or :dj off"
-msgstr "Используйте :dj, :dj on или :dj off"
-
 msgid "Use :enter play or :enter open"
 msgstr "Команды :enter play или :enter open"
 
@@ -2335,6 +2449,12 @@ msgstr[2] "Ваша оценка: {} из 5"
 msgid "Your music server could not be read on in the background. The reading starts over next time."
 msgstr "Не удалось продолжить чтение музыкального сервера в фоне. В следующий раз чтение начнётся сначала."
 
+msgid "a clean cut on the beat"
+msgstr "чёткая склейка на доле"
+
+msgid "a short fade"
+msgstr "короткое затухание"
+
 msgid "album"
 msgstr "альбом"
 
@@ -2367,6 +2487,15 @@ msgstr "заблокированные исполнители исключили
 
 msgid "blocked, list off"
 msgstr "заблокировано, список выключен"
+
+msgid "both songs play together and the bass changes over once"
+msgstr "обе песни звучат вместе, а бас один раз переходит"
+
+msgid "both songs play together for a while"
+msgstr "обе песни некоторое время звучат вместе"
+
+msgid "both songs play together, one twice as fast as the other"
+msgstr "обе песни звучат вместе, одна вдвое быстрее другой"
 
 msgid "by {}"
 msgid_plural "by {}"
@@ -2614,6 +2743,9 @@ msgstr "Слова для swarm должны быть текстом."
 msgid "takes only tracks of its own source"
 msgstr "принимает только треки своего источника"
 
+msgid "the last beat echoes and the next song drops in"
+msgstr "последняя доля отдаётся эхом, и вступает следующая песня"
+
 msgid "the library has no more fitting music"
 msgstr "в библиотеке больше нет подходящей музыки"
 
@@ -2632,6 +2764,12 @@ msgstr[2] "в библиотеке только {} композиций"
 msgid "the limit for each artist and album left out more songs that fit"
 msgstr "из-за ограничения на исполнителя и альбом другие подходящие треки не вошли"
 
+msgid "the next song follows at the end of this one"
+msgstr "следующая песня начнётся в конце этой"
+
+msgid "the next song starts on the last hit"
+msgstr "следующая песня начинается на последнем ударе"
+
 msgid "the player never upgrades the library; run `chiltuipa --upgrade-library`"
 msgstr "плеер не обновляет библиотеку; выполните `chiltuipa --upgrade-library`"
 
@@ -2640,6 +2778,9 @@ msgstr "собственный порядок плейлиста"
 
 msgid "the song has no genre tag, and a tag would bring in more"
 msgstr "у трека нет тега жанра, а с тегом подошло бы больше"
+
+msgid "the songs follow each other as on the record"
+msgstr "песни идут друг за другом, как на пластинке"
 
 msgid "there is no private folder for its log"
 msgstr "для его журнала нет личной папки"
@@ -2952,6 +3093,9 @@ msgstr "↑↓ выбор · Enter играть · Space стоп/пуск · a 
 
 msgid "↑↓ move · Enter play · a save · s search again · Esc back"
 msgstr "↑↓ выбор · Enter играть · a сохранить · s искать снова · Esc назад"
+
+msgid "↑↓ move · o on or off · c change now · w later · a another kind · x leave out · Esc close"
+msgstr "↑↓ двигаться · o вкл. или выкл. · c перейти сейчас · w позже · a другой вид · x пропустить · Esc закрыть"
 
 msgid "↑↓ move · ←→ list · u take off · C clear · s on or off · Esc close"
 msgstr "↑↓ выбор · ←→ список · u убрать · C очистить · s вкл./выкл. · Esc закрыть"

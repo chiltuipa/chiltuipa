@@ -13,6 +13,18 @@ msgstr ""
 msgid " Search asks Radio Browser ({}) only when you press Enter."
 msgstr ""
 
+msgid "A line or a phrase ends there, and the next song starts strongly."
+msgstr "A line or a phrase ends there, and the next song starts strongly."
+
+msgid "Change at {}, in {}: {}"
+msgstr "Change at {}, in {}: {}"
+
+msgid "Change at {}: {}"
+msgstr "Change at {}: {}"
+
+msgid "Change to the next song now"
+msgstr "Change to the next song now"
+
 msgid "Changed"
 msgstr ""
 
@@ -40,6 +52,9 @@ msgstr ""
 msgid "DJ mode is off."
 msgstr ""
 
+msgid "DJ mode is off. :dj switches it on."
+msgstr "DJ mode is off. :dj switches it on."
+
 msgid "DJ mode is off. The song that plays goes on."
 msgstr ""
 
@@ -61,14 +76,113 @@ msgstr ""
 msgid "DJ mode, preparing the next song"
 msgstr ""
 
+msgid "DJ mode: mix the songs into each other, and open the page that says what comes; change now, later or in another way, or leave the next song out"
+msgstr "DJ mode: mix the songs into each other, and open the page that says what comes; change now, later or in another way, or leave the next song out"
+
+msgid "It is too late for that: the change is about to begin."
+msgstr "It is too late for that: the change is about to begin."
+
+msgid "Leave the next song out of the queue"
+msgstr "Leave the next song out of the queue"
+
+msgid "Left out of the queue: {}"
+msgstr "Left out of the queue: {}"
+
+msgid "Let the change come later"
+msgstr "Let the change come later"
+
+msgid "Looking for a later place."
+msgstr "Looking for a later place."
+
+msgid "Looking for another kind of change."
+msgstr "Looking for another kind of change."
+
+msgid "Next: {}"
+msgstr "Next: {}"
+
+msgid "No other kind of change fits these two songs."
+msgstr "No other kind of change fits these two songs."
+
+msgid "Nothing better fits these two songs."
+msgstr "Nothing better fits these two songs."
+
+msgid "Nothing is planned. There may be no next song, or one that cannot be mixed."
+msgstr "Nothing is planned. There may be no next song, or one that cannot be mixed."
+
+msgid "Playing: {}"
+msgstr "Playing: {}"
+
 msgid "Shuffle and repeating one song cannot be changed while DJ mode plays. :dj off ends it."
 msgstr ""
+
+msgid "Switch DJ mode on and open its page: what comes next, when and why"
+msgstr "Switch DJ mode on and open its page: what comes next, when and why"
+
+msgid "Switch DJ mode on or off"
+msgstr "Switch DJ mode on or off"
+
+msgid "Take another kind of change"
+msgstr "Take another kind of change"
+
+msgid "The change cannot come later: the song ends there."
+msgstr "The change cannot come later: the song ends there."
+
+msgid "The change comes in a few seconds."
+msgstr "The change comes in a few seconds."
+
+msgid "The ending of this song is played out first."
+msgstr "The ending of this song is played out first."
+
+msgid "The music stops after this song, so no change comes."
+msgstr "The music stops after this song, so no change comes."
+
+msgid "The next song begins almost bare, and the notes fit."
+msgstr "The next song begins almost bare, and the notes fit."
+
+msgid "The next song follows at the end of this one. Here it can only come now."
+msgstr "The next song follows at the end of this one. Here it can only come now."
+
+msgid "The next song is being prepared."
+msgstr "The next song is being prepared."
+
+msgid "The next song is still being prepared. Try again in a moment."
+msgstr "The next song is still being prepared. Try again in a moment."
 
 msgid "The queue cannot be saved as a playlist while DJ mode plays. :dj off ends it after this song."
 msgstr ""
 
-msgid "Use :dj, :dj on or :dj off"
-msgstr ""
+msgid "The tempos and the notes fit, and no two voices meet."
+msgstr "The tempos and the notes fit, and no two voices meet."
+
+msgid "The tempos are too far apart to play together."
+msgstr "The tempos are too far apart to play together."
+
+msgid "There is no next song in the queue."
+msgstr "There is no next song in the queue."
+
+msgid "These songs follow each other on the album."
+msgstr "These songs follow each other on the album."
+
+msgid "These two songs cannot be mixed. The next one follows at the end of this one."
+msgstr "These two songs cannot be mixed. The next one follows at the end of this one."
+
+msgid "This song ends on a hit or a long chord."
+msgstr "This song ends on a hit or a long chord."
+
+msgid "This song fades out by itself."
+msgstr "This song fades out by itself."
+
+msgid "Too little is known for sure about these two songs."
+msgstr "Too little is known for sure about these two songs."
+
+msgid "Use :dj, or :dj with on, off, now, later, other or skip"
+msgstr "Use :dj, or :dj with on, off, now, later, other or skip"
+
+msgid "Why: {}"
+msgstr "Why: {}"
+
+msgid "You asked for it."
+msgstr "You asked for it."
 
 msgid "\"{}\" could not be removed now; another removal may be under way."
 msgstr ""
@@ -2255,6 +2369,12 @@ msgstr[1] ""
 msgid "Your music server could not be read on in the background. The reading starts over next time."
 msgstr ""
 
+msgid "a clean cut on the beat"
+msgstr "a clean cut on the beat"
+
+msgid "a short fade"
+msgstr "a short fade"
+
 msgid "album"
 msgstr ""
 
@@ -2285,6 +2405,15 @@ msgstr ""
 
 msgid "blocked, list off"
 msgstr ""
+
+msgid "both songs play together and the bass changes over once"
+msgstr "both songs play together and the bass changes over once"
+
+msgid "both songs play together for a while"
+msgstr "both songs play together for a while"
+
+msgid "both songs play together, one twice as fast as the other"
+msgstr "both songs play together, one twice as fast as the other"
 
 msgid "by {}"
 msgid_plural "by {}"
@@ -2525,6 +2654,9 @@ msgstr ""
 msgid "takes only tracks of its own source"
 msgstr ""
 
+msgid "the last beat echoes and the next song drops in"
+msgstr "the last beat echoes and the next song drops in"
+
 msgid "the library has no more fitting music"
 msgstr ""
 
@@ -2541,6 +2673,12 @@ msgstr[1] ""
 msgid "the limit for each artist and album left out more songs that fit"
 msgstr ""
 
+msgid "the next song follows at the end of this one"
+msgstr "the next song follows at the end of this one"
+
+msgid "the next song starts on the last hit"
+msgstr "the next song starts on the last hit"
+
 msgid "the player never upgrades the library; run `chiltuipa --upgrade-library`"
 msgstr ""
 
@@ -2549,6 +2687,9 @@ msgstr ""
 
 msgid "the song has no genre tag, and a tag would bring in more"
 msgstr ""
+
+msgid "the songs follow each other as on the record"
+msgstr "the songs follow each other as on the record"
 
 msgid "there is no private folder for its log"
 msgstr ""
@@ -2826,6 +2967,9 @@ msgstr ""
 
 msgid "↑↓ move · Enter play · a save · s search again · Esc back"
 msgstr ""
+
+msgid "↑↓ move · o on or off · c change now · w later · a another kind · x leave out · Esc close"
+msgstr "↑↓ move · o on or off · c change now · w later · a another kind · x leave out · Esc close"
 
 msgid "↑↓ move · ←→ list · u take off · C clear · s on or off · Esc close"
 msgstr ""

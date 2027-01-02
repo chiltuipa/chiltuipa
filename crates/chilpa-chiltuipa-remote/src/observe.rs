@@ -420,7 +420,13 @@ fn cut_sound(s: &Sound) -> Sound {
         station_title: cut(&s.station_title).into(),
         station_said: cut(&s.station_said).into(),
         cast: Box::new(cut_cast(&s.cast)),
+        dj: Box::new(cut_dj(&s.dj)),
     }
+}
+
+fn cut_dj(d: &crate::state::DjState) -> crate::state::DjState {
+    let cut = |s: &str| cut_to(s, crate::state::MAX_DJ_TEXT);
+    crate::state::DjState { on: d.on, preparing: d.preparing, title: cut(&d.title), artist: cut(&d.artist), how: cut(&d.how), why: cut(&d.why), at_ms: d.at_ms }
 }
 
 fn cut_cast(c: &crate::state::CastState) -> crate::state::CastState {

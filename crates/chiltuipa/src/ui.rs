@@ -20,6 +20,7 @@ use unicode_width::UnicodeWidthStr;
 
 pub mod big_radio;
 mod blacklist;
+mod dj;
 mod folders;
 mod radio;
 mod signs;
@@ -291,6 +292,8 @@ fn page_over(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
         blacklist::draw(frame, app, look, body)
     } else if app.radio_page.is_some() {
         radio::draw(frame, app, look, body)
+    } else if app.dj_page.is_some() {
+        dj::draw(frame, app, look, body)
     } else {
         return;
     };

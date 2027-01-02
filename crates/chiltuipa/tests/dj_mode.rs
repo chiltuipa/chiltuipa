@@ -5,7 +5,7 @@ mod common;
 mod flac;
 
 use chilpa_api::Chilpa;
-use chilpa_chiltuipa_dj_stream::set::{Entry, Made, Models, SetMaker, Sound};
+use chilpa_chiltuipa_dj_stream::set::{Entry, Made, Models, Playing, SetMaker, Sound, Wish};
 use chilpa_chiltuipa_dj_stream::SampleOut;
 use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd, QueueCmd};
 use chiltuipa::dj::Dj;
@@ -222,6 +222,8 @@ fn the_player_mixes_too_and_off_gives_the_queue_back_as_it_was() {
         if at == 1 && seen.position_ms > 3_000 && !off {
             assert_ne!(player.api().now_playing().path, songs[1]);
             assert!(seen.sound.processing.contains("DJ mode"), "{:?}", seen.sound.processing);
+            // A window of the player can say what comes.
+            assert!(seen.sound.dj.on && (seen.sound.dj.title.is_empty() || seen.sound.dj.title == "c"), "{:?}", seen.sound.dj);
             player.player(set("toggle")).unwrap();
             off = true;
         }
@@ -280,7 +282,7 @@ fn stops_behind_the_mixed_song(name: &str, third_is_ready: bool) {
         dj.tick(api);
         let now = api.now_playing();
         let (at, mixed) = (now.index, now.path.ends_with("song.wav"));
-        let words = dj.words(at);
+        let words = dj.words(at, now.seconds);
         mixed && if third_is_ready { words.starts_with("DJ mode, next: ") } else { words == "DJ mode, preparing the next song" }
     });
     let rows = queue(&mut api);
@@ -594,6 +596,12 @@ mod desktop {
         assert!(player.api().now_playing().path.ends_with("tail.wav"));
         let (tracks, places) = told.take();
         assert!(tracks.is_empty() && places.iter().all(|place| *place as f64 > from - 1.5), "{tracks:?} {places:?}");
+
+        // The back key there starts the song again too: its first file, behind the end of the song before.
+        ask.send(Command::Previous).unwrap();
+        player_until(&mut player, "the song again from its start", |player| plays(player, "song.wav") && player.api().now_playing().seconds > before_it - 0.1);
+        let heard = place(&mut player);
+        assert!(heard < 5.0, "{heard}");
         drop(player);
         no_files_left();
     }
@@ -641,5 +649,130 @@ fn a_song_that_cannot_be_mixed_is_played_as_it_is() {
     assert!(dj.holds_order().is_some());
     dj.leave(&mut api);
     api.stop();
+    no_files_left();
+}
+
+/// Asks for it until the set is so far: the first song of a set can still be read then.
+fn wish(api: &mut Chilpa, dj: &mut Dj, word: &str) -> String {
+    let mut said = String::new();
+    until(api, "the wish is taken", |api| {
+        dj.tick(api);
+        dj.switch(api, word).map(|words| said = words).is_ok()
+    });
+    said
+}
+
+#[test]
+fn a_change_that_is_wanted_now_comes_long_before_the_end_of_the_song() {
+    let room = room("now");
+    let songs = songs(&room);
+    in_real_time();
+    let (mut api, mut dj) = (chiltuipa::services::new_facade(), Dj::default());
+    api.use_output("file:capture", false);
+    play(&mut api, &songs);
+    dj.switch_on(&mut api).unwrap();
+    until(&mut api, "the second song is ready", |api| { dj.tick(api); dj.is_in_queue() });
+    assert_eq!(wish(&mut api, &mut dj, "now"), "The change comes in a few seconds.");
+    let mut last = 0.0;
+    until(&mut api, "the second song", |api| {
+        let turn = dj.tick(api);
+        assert_eq!(turn.said.filter(|said| !said.contains("models")), None);
+        let now = api.now_playing();
+        if now.path == songs[0] { last = now.seconds; }
+        dj.heard(now.index, now.seconds).is_some_and(|heard| heard.row.path == songs[1] && heard.seconds > 0.5)
+    });
+    assert!(last < 12.0, "the first song was heard to {last}");
+    // And the set goes on from there.
+    until(&mut api, "the third song is ready", |api| { dj.tick(api); let now = api.now_playing(); dj.words(now.index, now.seconds).starts_with("DJ mode, next: ") });
+    dj.leave(&mut api);
+    assert_eq!(queue(&mut api), songs);
+    api.stop();
+    no_files_left();
+}
+
+#[test]
+fn a_song_that_is_left_out_makes_room_for_the_one_behind_it_without_a_gap() {
+    let room = room("skip");
+    let [a, b, c] = songs(&room);
+    let d = song(&room.dir, "d.flac", 14.0, 500.0, 0.3);
+    let all = [a.clone(), b.clone(), c.clone(), d.clone()];
+    // The same by hand: the second song, and then the fourth, which begins where the file of the second ends.
+    let dir = room.dir.join("wanted");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut set = SetMaker::new(dir, Sound { rate: RATE, sample: SampleOut::I16 }, Models::default(), Arc::default());
+    let entry = |n: usize| Entry { id: n as u64, file: PathBuf::from(&all[n]), ..Entry::default() };
+    set.as_loud_as(Path::new(&a));
+    set.begin(entry(1)).unwrap();
+    let second = set.make(Some(entry(2))).unwrap();
+    let heard_now = Playing { entry: entry(1), gain: second.gain, from: second.cut.unwrap() };
+    assert!(set.begin_again(&heard_now, entry(3), &Wish::Other(Vec::new())).unwrap());
+    let fourth = set.make(None).unwrap();
+    let wanted = plain(&room, &[a.clone(), file(&second.song.file), file(&fourth.song.file)]);
+    let _ = std::fs::remove_file(room.dir.join("chilpa-capture.raw"));
+
+    in_real_time();
+    let (mut api, mut dj) = (chiltuipa::services::new_facade(), Dj::default());
+    api.use_output("file:capture", false);
+    play(&mut api, &all);
+    dj.switch_on(&mut api).unwrap();
+    until(&mut api, "the third song is ready while the second plays", |api| {
+        dj.tick(api);
+        let now = api.now_playing();
+        now.index != 0 && now.path.ends_with("song.wav") && dj.words(now.index, now.seconds) == "DJ mode, next: c"
+    });
+    assert_eq!(wish(&mut api, &mut dj, "skip"), "Left out of the queue: c");
+    let mut heard_songs = Vec::new();
+    until(&mut api, "the end", |api| {
+        dj.tick(api);
+        let now = api.now_playing();
+        if let Some(heard) = dj.heard(now.index, now.seconds).filter(|_| now.playing) {
+            if heard_songs.last() != Some(&heard.row.path) { heard_songs.push(heard.row.path); }
+        }
+        !now.playing
+    });
+    assert_eq!(heard_songs, [b.clone(), d.clone()]);
+    dj.leave(&mut api);
+    assert_eq!(queue(&mut api), [a, b, d]);
+    api.stop();
+    drop(api);
+    same_sound(&heard(&room), &wanted);
+    no_files_left();
+}
+
+#[test]
+fn the_page_says_what_comes_and_its_keys_switch() {
+    let room = room("page");
+    let songs = songs(&room);
+    in_real_time();
+    let mut app = common::app(false, false);
+    let key = |app: &mut chiltuipa::app::App, c: char| app.key(KeyEvent::new(if c == '\n' { KeyCode::Enter } else { KeyCode::Char(c) }, KeyModifiers::NONE));
+    for c in ":go dj\n".chars() { key(&mut app, c); }
+    let page = common::settle(&mut app, 100, 24);
+    assert!(page.contains("DJ mode is off. :dj switches it on.") && page.contains("o on or off"), "{page}");
+    key(&mut app, 'c');
+    assert_eq!(app.notice, "DJ mode is off. :dj switches it on.");
+
+    play(&mut app.api, &songs);
+    common::wait(&mut app, "the first song", |app| app.now.playing && app.now.total > 0.0);
+    for c in ":dj\n".chars() { key(&mut app, c); }
+    common::wait(&mut app, "the next song on the page", |app| app.dj_page.as_ref().is_some_and(|page| page.coming.at.is_some()));
+    let page = common::settle(&mut app, 100, 24);
+    for words in ["> Playing: a", "  Next: b", "  Change at 0:14, in 0:", "the next song follows at the end of this one"] { assert!(page.contains(words), "no {words:?} in\n{page}"); }
+    app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    assert!(common::settle(&mut app, 100, 24).contains("> Next: b"));
+    // Narrow: nothing is cut off.
+    assert!(common::settle(&mut app, 40, 24).contains("end of this one"));
+    key(&mut app, 'w');
+    assert!(app.notice.starts_with("The next song follows at the end of this one."), "{}", app.notice);
+    // `:dj` does not switch it off any more; `o` and `:dj off` do.
+    app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    for c in ":dj\n".chars() { key(&mut app, c); }
+    assert!(app.dj_page.as_ref().is_some_and(|page| page.coming.on));
+    key(&mut app, 'o');
+    assert!(app.dj_page.as_ref().is_some_and(|page| !page.coming.on) && app.notice.starts_with("DJ mode is off"), "{}", app.notice);
+    app.leave_dj();
+    assert_eq!(queue(&mut app.api), songs);
+    app.api.stop();
+    drop(app);
     no_files_left();
 }

@@ -28,6 +28,7 @@ pub const PAGES: &[NamedPage] = &[
     NamedPage { name: "folders", open: App::open_folders },
     NamedPage { name: "blacklist", open: App::open_blacklist },
     NamedPage { name: "radio", open: App::open_radio },
+    NamedPage { name: "dj", open: App::open_dj },
     NamedPage { name: "lyrics", open: App::open_lyrics },
     NamedPage { name: "playlists", open: |app| app.open_playlists("") },
     NamedPage { name: "home", open: |app| app.go(chilpa_api::navigation::Route::of(chilpa_api::navigation::Screen::Home)) },
@@ -36,7 +37,7 @@ pub const PAGES: &[NamedPage] = &[
 ];
 
 /// The command words that are this window's own.
-const OWN_COMMANDS: &[&str] = &["add ", "block genre ", "boss", "detach", "discover again", "discover off", "discover on", "dj off", "dj on", "dj", "headless", "icons", "icons off", "icons on", "infinite off", "infinite on", "infinite", "intro ", "intro", "keyline off", "keyline on", "language ", "lyrics follow", "lyrics reject", "lyrics source", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "play ", "playlist add", "playlist delete", "playlist doubles", "playlist export ", "playlist gone", "playlist import ", "playlist import! ", "playlist merge ", "playlist new ", "playlist play", "playlist rename ", "playlist sort", "playlist split ", "q", "qa", "quit", "radio ", "restart", "skipsilent off", "skipsilent on", "sleep end", "source icon", "source off", "source word", "start albums", "start home", "stopafter off", "stopafter on", "stopafter", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme borland", "theme bunny", "theme chilpa", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme reload", "theme ribbon", "theme terminal", "theme turbo", "unblock genre "];
+const OWN_COMMANDS: &[&str] = &["add ", "block genre ", "boss", "detach", "discover again", "discover off", "discover on", "dj later", "dj now", "dj off", "dj on", "dj other", "dj skip", "dj", "headless", "icons", "icons off", "icons on", "infinite off", "infinite on", "infinite", "intro ", "intro", "keyline off", "keyline on", "language ", "lyrics follow", "lyrics reject", "lyrics source", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "play ", "playlist add", "playlist delete", "playlist doubles", "playlist export ", "playlist gone", "playlist import ", "playlist import! ", "playlist merge ", "playlist new ", "playlist play", "playlist rename ", "playlist sort", "playlist split ", "q", "qa", "quit", "radio ", "restart", "skipsilent off", "skipsilent on", "sleep end", "source icon", "source off", "source word", "start albums", "start home", "stopafter off", "stopafter on", "stopafter", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme borland", "theme bunny", "theme chilpa", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme reload", "theme ribbon", "theme terminal", "theme turbo", "unblock genre "];
 
 impl App {
     pub(super) fn open_command(&mut self, initial: &str) {
@@ -258,6 +259,7 @@ impl App {
                 (":plugins".to_string(), crate::lang::t("Manage the plugins")),
                 (":radio [ADDRESS|search]".to_string(), crate::lang::t("Play a radio station (http, https, .m3u, .pls), open saved stations, or search Radio Browser")),
                 (":open file, folder or link".to_string(), crate::lang::t("Play files, a folder or a playlist file without adding them to the library, or open a music link")),
+                (":dj [on|off|now|later|other|skip]".to_string(), chilpa_i18n::t("DJ mode: mix the songs into each other, and open the page that says what comes; change now, later or in another way, or leave the next song out")),
                 (":folders".to_string(), crate::lang::translate(&self.api.t("Open the folders of the library: look through them, add, read again, take out (T)"))),
                 (":info".to_string(), crate::lang::translate(&self.api.t("Show everything about the track and its album; may ask MusicBrainz over the network"))),
                 (":enter play | open".to_string(), crate::lang::translate(&self.api.t("Enter plays a playlist or a record from its first song, or opens it (the default)"))),
