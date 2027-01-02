@@ -617,6 +617,10 @@ impl App {
         for text in [&mut sound.output, &mut sound.output_id, &mut sound.route, &mut sound.status, &mut sound.summary, &mut sound.processing] {
             *text = clean(text);
         }
+        let dj = &mut sound.dj;
+        for text in [&mut dj.title, &mut dj.artist, &mut dj.how, &mut dj.why] {
+            *text = clean(text);
+        }
         Some(sound)
     }
 

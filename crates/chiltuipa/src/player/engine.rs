@@ -546,6 +546,7 @@ impl FacadeEngine {
             station_title: cut(&station_title).into(),
             station_said: Default::default(),
             cast: Box::new(cast),
+            dj: Default::default(),
         };
         if !sound.trouble.is_empty() && sound.trouble != self.sound.trouble {
             // The log gets the text a window gets: addresses cut to their host.
@@ -771,8 +772,7 @@ impl FacadeEngine {
 
     /// Goes to this place in the song that is heard.
     fn seek_to(&mut self, seconds: f64) {
-        let second = self.dj.second(self.api.now_playing().index, seconds).unwrap_or(seconds);
-        self.api.seek(second);
+        self.dj.seek(&mut self.api, seconds);
     }
 
     fn say(&mut self, line: String) {
@@ -1128,6 +1128,7 @@ impl Engine for FacadeEngine {
                 if mixed {
                     crate::dj::mark_sound(&mut sound.status, &mut sound.summary, &mut sound.processing);
                 }
+                sound.dj = Box::new(self.dj.coming(&self.api).into());
                 sound.station = self.station.url().unwrap_or_default().into();
                 sound.station_name = cut(&self.station.name().unwrap_or_default()).into();
                 sound.station_public = self.station.active.as_ref().is_some_and(|a| a.station.public);
@@ -1232,8 +1233,7 @@ impl Engine for FacadeEngine {
                 self.api.stop();
             }
             PlayerCmd::Next => {
-                if !self.step_station(1) {
-                    self.dj.before_next(&mut self.api);
+                if !self.step_station(1) && !self.dj.before_next(&mut self.api) {
                     self.api.next_track();
                 }
             }
@@ -1241,9 +1241,9 @@ impl Engine for FacadeEngine {
             PlayerCmd::Previous => {
                 if !self.step_station(-1) {
                     let (device, exact) = self.api.chosen_output();
-                    let played = self.api.now_playing().index;
+                    let pressed = self.dj.before_back(&self.api);
                     self.api.back_pressed(&device, exact);
-                    self.dj.after_back(&mut self.api, played);
+                    self.dj.after_back(&mut self.api, pressed);
                 }
             }
             PlayerCmd::Station { url, name, public } => {

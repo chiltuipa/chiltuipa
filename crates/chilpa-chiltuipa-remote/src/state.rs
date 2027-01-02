@@ -236,6 +236,30 @@ pub struct Sound {
     /// Network speakers and active cast session.
     /// (Boxed so `Sound`, and the enums that carry it, stay small.)
     pub cast: Box<CastState>,
+    /// DJ mode and the change that comes.
+    pub dj: Box<DjState>,
+}
+
+/// Longest text (bytes) of [`DjState`].
+pub const MAX_DJ_TEXT: usize = 1024;
+
+/// What DJ mode does next, in the player's words (a 1.x addition; empty when it is off).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DjState {
+    pub on: bool,
+    /// The next song is being made ready.
+    pub preparing: bool,
+    pub title: String,
+    pub artist: String,
+    /// What kind of change it is, and why this one.
+    pub how: String,
+    pub why: String,
+    /// The place in the song that is heard at which the change begins.
+    pub at_ms: Option<u64>,
+}
+
+impl DjState {
+    fn ok(&self) -> bool { [&self.title, &self.artist, &self.how, &self.why].iter().all(|s| s.len() <= MAX_DJ_TEXT) }
 }
 
 impl Sound {
@@ -244,6 +268,7 @@ impl Sound {
         [&self.locked, &self.source, &self.output, &self.route, &self.status, &self.summary, &self.processing, &self.trouble, &self.output_id].iter().all(|s| s.len() <= MAX_TEXT)
             && [&self.station, &self.station_name, &self.station_title, &self.station_said].iter().all(|s| s.len() <= MAX_TEXT)
             && self.cast.ok()
+            && self.dj.ok()
     }
 }
 

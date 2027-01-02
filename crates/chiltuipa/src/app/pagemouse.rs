@@ -1,4 +1,4 @@
-//! The pages that lie over the tab (settings, outputs, plugins, music servers, folders, blacklist, radio)
+//! The pages that lie over the tab (settings, outputs, plugins, music servers, folders, blacklist, radio, DJ mode)
 //! as one kind of thing: which one is open, that there is never a second one under it, the single key
 //! contract that lets everywhere-actions through on every page, and what the keys and the mouse do.
 //!
@@ -27,10 +27,11 @@ pub enum FullPage {
     Folders,
     Blacklist,
     Radio,
+    Dj,
 }
 
 /// All full overlay pages, for exhaustive checks and table tests.
-pub const ALL_PAGES: [FullPage; 7] = [
+pub const ALL_PAGES: [FullPage; 8] = [
     FullPage::Settings,
     FullPage::Outputs,
     FullPage::Plugins,
@@ -38,6 +39,7 @@ pub const ALL_PAGES: [FullPage; 7] = [
     FullPage::Folders,
     FullPage::Blacklist,
     FullPage::Radio,
+    FullPage::Dj,
 ];
 
 /// Contract actions beyond Chilpa's `Scope::Both`.
@@ -99,12 +101,14 @@ const K_D_DEL: &[KeySpec] = &[key(KeyCode::Char('d')), key(KeyCode::Delete)];
 const K_E: &[KeySpec] = &[key(KeyCode::Char('e'))];
 const K_I: &[KeySpec] = &[key(KeyCode::Char('i'))];
 const K_I_ENTER: &[KeySpec] = &[key(KeyCode::Char('i')), key(KeyCode::Enter)];
+const K_O: &[KeySpec] = &[key(KeyCode::Char('o'))];
 const K_R: &[KeySpec] = &[key(KeyCode::Char('r'))];
 const K_CAP_R: &[KeySpec] = &[key(KeyCode::Char('R'))];
 const K_S: &[KeySpec] = &[key(KeyCode::Char('s'))];
 const K_U_DEL: &[KeySpec] = &[key(KeyCode::Char('u')), key(KeyCode::Delete)];
 const K_CAP_U: &[KeySpec] = &[key(KeyCode::Char('U'))];
 const K_CAP_U_ENTER: &[KeySpec] = &[key(KeyCode::Char('U')), key(KeyCode::Enter)];
+const K_W: &[KeySpec] = &[key(KeyCode::Char('w'))];
 const K_X: &[KeySpec] = &[key(KeyCode::Char('x'))];
 const K_Z: &[KeySpec] = &[key(KeyCode::Char('z'))];
 const K_1: &[KeySpec] = &[key(KeyCode::Char('1'))];
@@ -174,6 +178,8 @@ impl App {
             Some(FullPage::Blacklist)
         } else if self.radio_page.is_some() {
             Some(FullPage::Radio)
+        } else if self.dj_page.is_some() {
+            Some(FullPage::Dj)
         } else {
             None
         }
@@ -214,6 +220,7 @@ impl App {
         self.folders = None;
         self.blocklist = None;
         self.radio_page = None;
+        self.dj_page = None;
         self.sheet = None;
     }
 
@@ -313,6 +320,10 @@ impl App {
                     &[MOVE_FULL, LIST_LR, K_U_DEL, K_CAP_C, K_S, ESC],
                 )
             }
+            FullPage::Dj => zip_hints(
+                &chilpa_i18n::t("↑↓ move · o on or off · c change now · w later · a another kind · x leave out · Esc close"),
+                &[MOVE_FULL, K_O, K_C, K_W, K_A, K_X, ESC],
+            ),
             FullPage::Radio => {
                 let Some(p) = &self.radio_page else { return Vec::new() };
                 match &p.mode {
@@ -635,6 +646,7 @@ impl App {
             Some(FullPage::Blacklist) => self.blacklist_key(event),
             Some(FullPage::Radio) => self.radio_key(event),
             Some(FullPage::Servers) => self.servers_key(event),
+            Some(FullPage::Dj) => self.dj_key(event),
             None => {}
         }
         // A page that a row of the settings opened was closed: back to that row.
@@ -679,6 +691,8 @@ impl App {
             (page.lines.iter().skip(page.top).take(room).map(|_| true).collect(), page.cursor.checked_sub(page.top))
         } else if let Some(page) = &self.blocklist {
             (page.rows.iter().skip(page.top).take(room).map(|_| true).collect(), page.cursor.checked_sub(page.top))
+        } else if let Some(page) = &self.dj_page {
+            (page.lines.iter().skip(page.top).take(room).map(|_| true).collect(), page.cursor.checked_sub(page.top))
         } else if let Some(page) = &self.radio_page {
             match &page.mode {
                 super::radio::RadioMode::List | super::radio::RadioMode::ConfirmRemove => {

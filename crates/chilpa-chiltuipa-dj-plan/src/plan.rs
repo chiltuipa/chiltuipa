@@ -37,6 +37,8 @@ pub enum Fault {
     LoudnessDip,
     /// The end of a sound is cut off.
     TailCut,
+    /// The listener does not want this kind here.
+    Unwanted,
 }
 
 /// A change that was rehearsed, and what was wrong with it.
@@ -63,6 +65,7 @@ fn has_fault(candidate: &Candidate, (fault, change, why): &Refused) -> bool {
         // The beats of one of the two are not where the notes say.
         Fault::DrumsApart if beats_together(why) => beats_together(&candidate.why),
         Fault::VoicesTogether | Fault::NotesClash => same_place && (same_kind || both_play),
+        Fault::Unwanted => same_kind,
         _ => same_place,
     }
 }

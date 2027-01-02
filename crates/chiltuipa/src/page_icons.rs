@@ -25,10 +25,11 @@ pub enum PageIcon {
     Servers,
     Plugins,
     Blacklist,
+    Dj,
 }
 
 /// The single table of signs. Every entry is two cells wide and has no variation selector.
-pub const TABLE: [(PageIcon, &str); 14] = [
+pub const TABLE: [(PageIcon, &str); 15] = [
     (PageIcon::Home, "\u{1F3E0}"),      // house
     (PageIcon::Albums, "\u{1F4BF}"),    // optical disc
     (PageIcon::Artists, "\u{1F3A4}"),   // microphone
@@ -43,6 +44,7 @@ pub const TABLE: [(PageIcon, &str); 14] = [
     (PageIcon::Servers, "\u{1F4E1}"),   // satellite antenna
     (PageIcon::Plugins, "\u{1F9E9}"),   // puzzle piece
     (PageIcon::Blacklist, "\u{1F6AB}"), // prohibited
+    (PageIcon::Dj, "\u{1F3A7}"),        // headphone
 ];
 
 /// The sign for `page`.

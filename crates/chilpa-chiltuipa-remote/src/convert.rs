@@ -71,7 +71,16 @@ pub fn sound_to_wire(s: &m::Sound) -> w::Sound {
         station_title: s.station_title.to_string(),
         station_said: s.station_said.to_string(),
         cast: Box::new(cast_to_wire(&s.cast)),
+        dj: Box::new(dj_to_wire(&s.dj)),
     }
+}
+
+fn dj_to_wire(d: &m::DjState) -> w::DjState {
+    w::DjState { on: d.on, preparing: d.preparing, title: d.title.clone(), artist: d.artist.clone(), how: d.how.clone(), why: d.why.clone(), at_ms: d.at_ms }
+}
+
+fn dj_from_wire(d: &w::DjState) -> m::DjState {
+    m::DjState { on: d.on, preparing: d.preparing, title: d.title.clone(), artist: d.artist.clone(), how: d.how.clone(), why: d.why.clone(), at_ms: d.at_ms }
 }
 
 pub fn sound_from_wire(s: &w::Sound) -> Result<m::Sound, Invalid> {
@@ -93,6 +102,7 @@ pub fn sound_from_wire(s: &w::Sound) -> Result<m::Sound, Invalid> {
         station_title: s.station_title.as_str().into(),
         station_said: s.station_said.as_str().into(),
         cast: Box::new(cast_from_wire(&s.cast)),
+        dj: Box::new(dj_from_wire(&s.dj)),
     };
     if sound.ok() { Ok(sound) } else { Err(Invalid("sound")) }
 }

@@ -13,6 +13,123 @@ msgstr " Radio Browser ({}) · {}"
 msgid " Search asks Radio Browser ({}) only when you press Enter."
 msgstr " Die Suche fragt Radio Browser ({}) erst, wenn du Enter drückst."
 
+msgid "A line or a phrase ends there, and the next song starts strongly."
+msgstr "Dort endet eine Zeile oder ein Abschnitt, und das nächste Lied setzt kräftig ein."
+
+msgid "Change at {}, in {}: {}"
+msgstr "Übergang bei {}, in {}: {}"
+
+msgid "Change at {}: {}"
+msgstr "Übergang bei {}: {}"
+
+msgid "Change to the next song now"
+msgstr "Jetzt zum nächsten Lied wechseln"
+
+msgid "DJ mode is off. :dj switches it on."
+msgstr "Der DJ-Modus ist aus. :dj schaltet ihn ein."
+
+msgid "DJ mode: mix the songs into each other, and open the page that says what comes; change now, later or in another way, or leave the next song out"
+msgstr "DJ-Modus: die Lieder ineinander mischen und die Seite öffnen, die sagt, was kommt; jetzt, später oder anders wechseln oder das nächste Lied auslassen"
+
+msgid "It is too late for that: the next change is set already."
+msgstr "Dafür ist es zu spät: Der nächste Übergang steht schon fest."
+
+msgid "Leave the next song out of the queue"
+msgstr "Das nächste Lied aus der Warteschlange nehmen"
+
+msgid "Left out of the queue: {}"
+msgstr "Aus der Warteschlange genommen: {}"
+
+msgid "Let the change come later"
+msgstr "Den Übergang später kommen lassen"
+
+msgid "Looking for a later place."
+msgstr "Eine spätere Stelle wird gesucht."
+
+msgid "Looking for another kind of change."
+msgstr "Eine andere Art von Übergang wird gesucht."
+
+msgid "Next: {}"
+msgstr "Danach: {}"
+
+msgid "No other kind of change fits these two songs."
+msgstr "Zu diesen beiden Liedern passt kein anderer Übergang."
+
+msgid "Nothing better fits these two songs."
+msgstr "Zu diesen beiden Liedern passt nichts Besseres."
+
+msgid "Nothing is planned. There may be no next song, or one that cannot be mixed."
+msgstr "Es ist nichts geplant. Vielleicht gibt es kein nächstes Lied, oder es lässt sich nicht mischen."
+
+msgid "Playing: {}"
+msgstr "Es spielt: {}"
+
+msgid "Switch DJ mode on and open its page: what comes next, when and why"
+msgstr "Den DJ-Modus einschalten und seine Seite öffnen: was als Nächstes kommt, wann und warum"
+
+msgid "Switch DJ mode on or off"
+msgstr "Den DJ-Modus ein- oder ausschalten"
+
+msgid "Take another kind of change"
+msgstr "Eine andere Art von Übergang nehmen"
+
+msgid "The change cannot come later: the song ends there."
+msgstr "Der Übergang kann nicht später kommen: Dort endet das Lied."
+
+msgid "The change comes in a few seconds."
+msgstr "Der Übergang kommt in wenigen Sekunden."
+
+msgid "The ending of this song is played out first."
+msgstr "Das Ende dieses Liedes wird erst ausgespielt."
+
+msgid "The music stops after this song, so no change comes."
+msgstr "Die Musik hält nach diesem Lied an, also kommt kein Übergang."
+
+msgid "The next song begins almost bare, and the notes fit."
+msgstr "Das nächste Lied beginnt fast ohne Begleitung, und die Töne passen."
+
+msgid "The next song follows at the end of this one. Here it can only come now."
+msgstr "Das nächste Lied folgt am Ende von diesem. Hier kann es nur jetzt kommen."
+
+msgid "The next song is being prepared."
+msgstr "Das nächste Lied wird vorbereitet."
+
+msgid "The next song is still being prepared. Try again in a moment."
+msgstr "Das nächste Lied wird noch vorbereitet. Versuche es gleich noch einmal."
+
+msgid "The tempos and the notes fit, and no two voices meet."
+msgstr "Tempo und Töne passen, und es treffen keine zwei Stimmen aufeinander."
+
+msgid "The tempos are too far apart to play together."
+msgstr "Die Tempos liegen zu weit auseinander, um zusammen zu spielen."
+
+msgid "There is no next song in the queue."
+msgstr "In der Warteschlange ist kein nächstes Lied."
+
+msgid "These songs follow each other on the album."
+msgstr "Diese Lieder folgen auf dem Album aufeinander."
+
+msgid "These two songs cannot be mixed. The next one follows at the end of this one."
+msgstr "Diese beiden Lieder lassen sich nicht mischen. Das nächste folgt am Ende von diesem."
+
+msgid "This song ends on a hit or a long chord."
+msgstr "Dieses Lied endet mit einem Schlag oder einem langen Akkord."
+
+msgid "This song fades out by itself."
+msgstr "Dieses Lied blendet von selbst aus."
+
+msgid "Too little is known for sure about these two songs."
+msgstr "Über diese beiden Lieder ist zu wenig sicher bekannt."
+
+msgid "Use :dj, or :dj with on, off, now, later, other or skip"
+msgstr ":dj verwenden, oder :dj mit on, off, now, later, other oder skip"
+
+msgid "Why: {}"
+msgstr "Warum: {}"
+
+msgid "You asked for it."
+msgstr "Du hast es so gewollt."
+
 msgid "\"{}\" could not be removed now; another removal may be under way."
 msgstr "„{}“ ließ sich jetzt nicht entfernen; vielleicht läuft gerade ein anderes Entfernen."
 
@@ -2169,9 +2286,6 @@ msgstr "Nutze :block genre NAME oder :unblock genre NAME; B blockiert Künstler 
 msgid "Use :discover on, :discover off or :discover again"
 msgstr "Nutze :discover on, :discover off oder :discover again"
 
-msgid "Use :dj, :dj on or :dj off"
-msgstr ":dj, :dj on oder :dj off verwenden"
-
 msgid "Use :enter play or :enter open"
 msgstr "Nutze :enter play oder :enter open"
 
@@ -2255,6 +2369,12 @@ msgstr[1] "Von dir mit {} von 5 bewertet"
 msgid "Your music server could not be read on in the background. The reading starts over next time."
 msgstr "Dein Musikserver konnte nicht im Hintergrund weitergelesen werden. Das Lesen beginnt beim nächsten Mal von vorn."
 
+msgid "a clean cut on the beat"
+msgstr "ein sauberer Schnitt auf dem Takt"
+
+msgid "a short fade"
+msgstr "eine kurze Überblendung"
+
 msgid "album"
 msgstr "Album"
 
@@ -2285,6 +2405,15 @@ msgstr "gesperrte Künstler haben den Rest ausgeschlossen"
 
 msgid "blocked, list off"
 msgstr "blockiert, Liste aus"
+
+msgid "both songs play together and the bass changes over once"
+msgstr "beide Lieder spielen zusammen, und der Bass wechselt einmal"
+
+msgid "both songs play together for a while"
+msgstr "beide Lieder spielen eine Weile zusammen"
+
+msgid "both songs play together, one twice as fast as the other"
+msgstr "beide Lieder spielen zusammen, eines doppelt so schnell wie das andere"
 
 msgid "by {}"
 msgid_plural "by {}"
@@ -2525,6 +2654,9 @@ msgstr "swarm-Wörter müssen Text sein."
 msgid "takes only tracks of its own source"
 msgstr "nimmt nur Titel aus ihrer eigenen Quelle"
 
+msgid "the last beat echoes and the next song drops in"
+msgstr "der letzte Schlag hallt nach, und das nächste Lied setzt ein"
+
 msgid "the library has no more fitting music"
 msgstr "die Bibliothek hat keine weitere passende Musik"
 
@@ -2541,6 +2673,12 @@ msgstr[1] "die Bibliothek hat nur {} Titel"
 msgid "the limit for each artist and album left out more songs that fit"
 msgstr "das Limit je Interpret und Album ließ weitere passende Titel weg"
 
+msgid "the next song follows at the end of this one"
+msgstr "das nächste Lied folgt am Ende von diesem"
+
+msgid "the next song starts on the last hit"
+msgstr "das nächste Lied beginnt auf dem letzten Schlag"
+
 msgid "the player never upgrades the library; run `chiltuipa --upgrade-library`"
 msgstr "der Player aktualisiert die Bibliothek nie; führe `chiltuipa --upgrade-library` aus"
 
@@ -2549,6 +2687,9 @@ msgstr "eigene Reihenfolge der Playlist"
 
 msgid "the song has no genre tag, and a tag would bring in more"
 msgstr "der Titel hat kein Genre-Tag, und ein Tag brächte mehr Titel"
+
+msgid "the songs follow each other as on the record"
+msgstr "die Lieder folgen aufeinander wie auf der Platte"
 
 msgid "there is no private folder for its log"
 msgstr "es gibt keinen privaten Ordner für sein Protokoll"
@@ -2826,6 +2967,9 @@ msgstr "↑↓ bewegen · Enter abspielen · Leertaste Stopp/Start · a laufende
 
 msgid "↑↓ move · Enter play · a save · s search again · Esc back"
 msgstr "↑↓ bewegen · Enter abspielen · a speichern · s neu suchen · Esc zurück"
+
+msgid "↑↓ move · o on or off · c change now · w later · a another kind · x leave out · Esc close"
+msgstr "↑↓ bewegen · o ein oder aus · c jetzt wechseln · w später · a andere Art · x auslassen · Esc schließen"
 
 msgid "↑↓ move · ←→ list · u take off · C clear · s on or off · Esc close"
 msgstr "↑↓ bewegen · ←→ Liste · u entfernen · C leeren · s ein/aus · Esc schließen"
