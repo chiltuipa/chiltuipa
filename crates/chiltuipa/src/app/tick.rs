@@ -319,6 +319,7 @@ impl App {
         changed |= self.settings_tick();
         changed |= held;
         changed |= self.source_albums_tick();
+        changed |= self.plugin_page_tick();
         changed |= self.pictures_tick();
         changed || before != (self.now.clone(), self.verdict.clone(), self.volume.clone(), self.lyric_at, self.scan.clone(), self.device.clone(), self.notice.clone(), self.outputs_trouble.clone(), self.outputs.as_ref().map(|p| p.notice.clone()))
     }

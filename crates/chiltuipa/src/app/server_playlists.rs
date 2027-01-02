@@ -38,6 +38,20 @@ pub(super) struct Deletions {
     looked: Option<Instant>,
 }
 
+/// The songs of a plugin's playlist as its page shows them. They come after the page is opened, and again after a change.
+#[derive(Default)]
+pub(super) struct PluginPage {
+    id: i64,
+    songs: Vec<(String, String)>,
+    /// Chilpa's count of what its plugins brought, when the songs were looked at last, and when that was.
+    seen: i32,
+    looked: Option<Instant>,
+}
+
+fn songs_of(rows: &[chilpa_api::TrackRow]) -> Vec<(String, String)> {
+    rows.iter().map(|row| (row.path.clone(), row.title.clone())).collect()
+}
+
 /// What a plugin calls the songs at `places` of its playlist. Nothing when its entries are not the songs of the page
 /// (`titles`), or it has no name for one of them: a place on another list would take out another song.
 fn members_at(entries: &Value, titles: &[String], places: &[usize]) -> Option<Vec<String>> {
@@ -119,6 +133,9 @@ impl App {
         let origin = Self::origin_of(&playlist, &names);
         let (order, ascending) = self.song_order(id);
         let rows = self.playlist_rows_of(id);
+        if id < 0 {
+            (self.plugin_page.id, self.plugin_page.songs) = (id, songs_of(&rows));
+        }
         let count = crate::lang::tf("{} track", "{} tracks", rows.len() as i64, &strs(&counted(rows.len(), &[])));
         let shown = Self::shown_name(&playlist);
         let mut heading = format!("{} · {}", shown, marked(&count, &origin));
@@ -131,6 +148,26 @@ impl App {
         let mut items = vec![Item::Heading(heading)];
         items.extend(rows.into_iter().map(|row| Item::Track { row, key: String::new() }));
         Rows::Mixed(items)
+    }
+
+    /// Reads the open page of a plugin's playlist again when its songs have come or changed: nothing else says so.
+    pub(super) fn plugin_page_tick(&mut self) -> bool {
+        const FLOOR: Duration = Duration::from_millis(250);
+        let at = self.tabs.current();
+        if at.screen != Screen::Playlist || at.id >= 0 || at.id != self.plugin_page.id {
+            return false;
+        }
+        let id = at.id;
+        let seen = self.api.source_revisions().0;
+        if seen == self.plugin_page.seen || self.plugin_page.looked.is_some_and(|at| at.elapsed() < FLOOR) {
+            return false;
+        }
+        (self.plugin_page.seen, self.plugin_page.looked) = (seen, Some(Instant::now()));
+        if songs_of(&self.playlist_rows_of(id)) == self.plugin_page.songs {
+            return false;
+        }
+        self.reload_as(true);
+        true
     }
 
     /// The songs of the selected playlist that can play, in order.
@@ -190,11 +227,11 @@ impl App {
         let (Some(reference), true) = (card["ref"].as_str(), card["editable"] == true) else { return false };
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
         let request = format!("{now}:{action}");
-        let mut ask = json!({"action": format!("playlist.{action}"), "ref": reference, "request_id": request});
+        let mut ask = json!({"ref": reference, "request_id": request});
         for (key, value) in with.as_object().into_iter().flatten() {
             ask[key] = value.clone();
         }
-        self.api.sources_command("native", plugin, &ask.to_string());
+        self.hand_playlist_change(plugin, action, ask);
         self.plugin_took(plugin, &request)
     }
 

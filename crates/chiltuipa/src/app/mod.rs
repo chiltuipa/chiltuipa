@@ -304,6 +304,7 @@ pub struct App {
     playlists_checked: Option<std::time::Instant>,
     /// The playlists of servers and plugins whose deletion was sent and not seen done yet.
     deletions: server_playlists::Deletions,
+    plugin_page: server_playlists::PluginPage,
     finding: bool,
     playlist_counts: (usize, usize),
     /// The search page that asked the sources last: they answer that one.
@@ -563,6 +564,7 @@ impl App {
             playlist_find: String::new(),
             playlists_checked: None,
             deletions: Default::default(),
+            plugin_page: Default::default(),
             finding: false,
             playlist_counts: (0, 0),
             asked_last: 0,
