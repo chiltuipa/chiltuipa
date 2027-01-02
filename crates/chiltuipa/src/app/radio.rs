@@ -67,7 +67,7 @@ impl RadioPage {
 
     pub fn question(&self) -> String {
         if self.asking() {
-            chilpa_i18n::t("Remove this saved station? Press y to remove, n or Esc to keep.")
+            crate::lang::t("Remove this saved station? Press y to remove, n or Esc to keep.")
         } else {
             String::new()
         }
@@ -76,12 +76,12 @@ impl RadioPage {
     pub fn prompt(&self) -> String {
         match &self.mode {
             RadioMode::ConfirmRemove => self.question(),
-            RadioMode::Rename { .. } => chilpa_i18n::t("Station name:"),
-            RadioMode::AddUrl { .. } => chilpa_i18n::t("Station address:"),
+            RadioMode::Rename { .. } => crate::lang::t("Station name:"),
+            RadioMode::AddUrl { .. } => crate::lang::t("Station address:"),
             RadioMode::SearchForm { field, .. } => match field {
-                0 => chilpa_i18n::t("Name:"),
-                1 => chilpa_i18n::t("Country:"),
-                _ => chilpa_i18n::t("Kind:"),
+                0 => crate::lang::t("Name:"),
+                1 => crate::lang::t("Country:"),
+                _ => crate::lang::t("Kind:"),
             },
             _ => String::new(),
         }
@@ -90,9 +90,9 @@ impl RadioPage {
     pub fn title(&self) -> String {
         match &self.mode {
             RadioMode::SearchForm { .. } | RadioMode::SearchResults { .. } => {
-                format!("{} · {}", chilpa_i18n::t("Radio"), chilpa_i18n::t("Directory search"))
+                format!("{} · {}", crate::lang::t("Radio"), crate::lang::t("Directory search"))
             }
-            _ => format!("{} · {}", chilpa_i18n::t("Radio"), chilpa_i18n::t("Saved stations")),
+            _ => format!("{} · {}", crate::lang::t("Radio"), crate::lang::t("Saved stations")),
         }
     }
 
@@ -150,7 +150,7 @@ fn paste_bounded(field: &mut String, at: &mut usize, cleaned: &str, max_bytes: u
 }
 
 pub(crate) fn search_form_notice() -> String {
-    chilpa_i18n::t_args(" Search asks Radio Browser ({}) only when you press Enter.", &[&radio::directory_host()])
+    crate::lang::t_args(" Search asks Radio Browser ({}) only when you press Enter.", &[&radio::directory_host()])
         .trim_start()
         .to_string()
 }
@@ -224,7 +224,7 @@ impl App {
             }
             station = merged;
         }
-        self.notice = chilpa_i18n::t("Connecting to radio station.");
+        self.notice = crate::lang::t("Connecting to radio station.");
         if self.is_remote() {
             if !station.logo.is_empty() {
                 if let super::Playback::Remote(r) = &mut self.playback {
@@ -303,7 +303,7 @@ impl App {
     /// Station name, announced song (empty if none yet), and whether it is playing.
     pub fn radio_display(&self) -> Option<(String, String, bool)> {
         if let Some(pending) = &self.pending_tune {
-            return Some((pending.station.display_name(), chilpa_i18n::t("Live radio"), self.now.playing));
+            return Some((pending.station.display_name(), crate::lang::t("Live radio"), self.now.playing));
         }
         let active = self.radio.active.as_ref()?;
         let (title, subtitle) = radio::format_now_playing(&active.station.display_name(), &self.now.title, &active.playing_url);
@@ -323,9 +323,9 @@ impl App {
                     let name = self.now.title.clone();
                     self.stop_playing();
                     self.notice = if name.is_empty() {
-                        chilpa_i18n::t("Stopped connecting to radio station.")
+                        crate::lang::t("Stopped connecting to radio station.")
                     } else {
-                        chilpa_i18n::t_args("Stopped {}.", &[&name])
+                        crate::lang::t_args("Stopped {}.", &[&name])
                     };
                 } else {
                     // The player knows whether it is still connecting (then this stops) or stopped.
@@ -364,7 +364,7 @@ impl App {
             Some(station) => {
                 let _ = self.radio_play_address(&station.url, Some(station.name));
             }
-            None => self.notice = chilpa_i18n::t("No saved stations to switch to."),
+            None => self.notice = crate::lang::t("No saved stations to switch to."),
         }
         true
     }
@@ -393,14 +393,14 @@ impl App {
                     },
                 }
             }
-            (None, None) => return Err(chilpa_i18n::t("No radio station is playing. Use :radio ADDRESS or press A to add one.")),
+            (None, None) => return Err(crate::lang::t("No radio station is playing. Use :radio ADDRESS or press A to add one.")),
         };
         let name = station.display_name();
         let added = crate::radio::change_stations(&mut self.stations, |s| s.add(station)).map_err(|e| e.to_string())?;
         Ok(if added {
-            chilpa_i18n::t_args("Saved station {}.", &[&name])
+            crate::lang::t_args("Saved station {}.", &[&name])
         } else {
-            chilpa_i18n::t_args("Updated saved station {}.", &[&name])
+            crate::lang::t_args("Updated saved station {}.", &[&name])
         })
     }
 
@@ -415,7 +415,7 @@ impl App {
         let host = radio::directory_host();
         if let Some(page) = &mut self.radio_page {
             page.mode = RadioMode::SearchResults { query: query.clone(), rows: Vec::new(), cursor: 0, top: 0, busy: true };
-            page.notice = chilpa_i18n::t_args("Asking {} for stations.", &[&host]);
+            page.notice = crate::lang::t_args("Asking {} for stations.", &[&host]);
         }
         let (tell, told) = channel();
         if let Some(page) = &mut self.radio_page {
@@ -439,10 +439,10 @@ impl App {
                 *cursor = 0;
                 *top = 0;
                 page.notice = match (rows.len(), skipped) {
-                    (0, 0) => chilpa_i18n::t("No stations matched that search."),
-                    (0, s) => chilpa_i18n::t_args("No stations matched that search ({} left out).", &[&s.to_string()]),
-                    (n, 0) => chilpa_i18n::t_args("Found {} stations.", &[&n.to_string()]),
-                    (n, s) => chilpa_i18n::t_args("Found {} stations ({} left out).", &[&n.to_string(), &s.to_string()]),
+                    (0, 0) => crate::lang::t("No stations matched that search."),
+                    (0, s) => crate::lang::t_args("No stations matched that search ({} left out).", &[&s.to_string()]),
+                    (n, 0) => crate::lang::t_args("Found {} stations.", &[&n.to_string()]),
+                    (n, s) => crate::lang::t_args("Found {} stations ({} left out).", &[&n.to_string(), &s.to_string()]),
                 };
             }
             Err(err) => {
@@ -657,7 +657,7 @@ impl App {
             let Some(page) = self.radio_page.as_mut() else { return };
             let RadioMode::SearchResults { rows, cursor, .. } = &mut page.mode else { return };
             if rows.is_empty() {
-                self.notice = chilpa_i18n::t("No stations to switch to.");
+                self.notice = crate::lang::t("No stations to switch to.");
                 return;
             }
             let len = rows.len();
@@ -671,7 +671,7 @@ impl App {
         } else {
             let items = &self.stations.items;
             if items.is_empty() {
-                self.notice = chilpa_i18n::t("No saved stations to switch to.");
+                self.notice = crate::lang::t("No saved stations to switch to.");
                 return;
             }
             let len = items.len();
@@ -705,12 +705,12 @@ impl App {
         });
         self.now.live = true;
         self.now.title = name.clone();
-        self.now.artist = chilpa_i18n::t("Live radio");
+        self.now.artist = crate::lang::t("Live radio");
         self.now.album.clear();
         self.now.artwork.clear();
         self.now.total = 0.0;
         self.now.error.clear();
-        self.notice = chilpa_i18n::t_args("Tuning to {}…", &[&name]);
+        self.notice = crate::lang::t_args("Tuning to {}…", &[&name]);
     }
 
     /// Steps between available pictures for what plays in immersive view (`h`/`l`, `Left`/`Right`):
@@ -719,9 +719,9 @@ impl App {
         let (count, slot) = self.radio_pictures.step(dir);
         if count <= 1 {
             if self.now.artwork.is_empty() {
-                self.notice = chilpa_i18n::t("No other picture for this station.");
+                self.notice = crate::lang::t("No other picture for this station.");
             } else {
-                self.notice = chilpa_i18n::t("Only one picture is available for this station.");
+                self.notice = crate::lang::t("Only one picture is available for this station.");
             }
             return;
         }
@@ -757,7 +757,7 @@ impl App {
         if let Some(pending) = &self.pending_tune {
             shown.live = true;
             shown.title = pending.station.display_name();
-            shown.artist = chilpa_i18n::t("Live radio");
+            shown.artist = crate::lang::t("Live radio");
             shown.album.clear();
             shown.artwork.clear();
             shown.total = 0.0;
@@ -831,7 +831,7 @@ impl App {
             if !snap.mime.is_empty() {
                 shown.source = snap.mime.clone();
             } else if shown.source.is_empty() {
-                shown.source = chilpa_i18n::t("Live radio");
+                shown.source = crate::lang::t("Live radio");
             }
             if !snap.error.is_empty() {
                 shown.error = snap.error.clone();
@@ -891,7 +891,7 @@ impl App {
                     match crate::radio::change_stations(&mut self.stations, |s| Ok(s.position(&removed.url).and_then(|at| s.remove(at)))) {
                         Ok(_) => {
                             page.cursor = page.cursor.min(self.stations.items.len().saturating_sub(1));
-                            page.notice = chilpa_i18n::t_args("Removed station {}.", &[&removed.display_name()]);
+                            page.notice = crate::lang::t_args("Removed station {}.", &[&removed.display_name()]);
                         }
                         Err(err) => page.notice = err.to_string(),
                     }
@@ -900,7 +900,7 @@ impl App {
             }
             KeyCode::Char('n' | 'N') | KeyCode::Esc => {
                 page.mode = RadioMode::List;
-                page.notice = chilpa_i18n::t("Station kept.");
+                page.notice = crate::lang::t("Station kept.");
             }
             _ => {}
         }
@@ -940,7 +940,7 @@ impl App {
                                         }
                                     }
                                 }
-                                page.notice = chilpa_i18n::t("Station name saved.");
+                                page.notice = crate::lang::t("Station name saved.");
                             }
                         }
                         Err(err) => page.notice = err.to_string(),
@@ -968,7 +968,7 @@ impl App {
                     Ok(station) => match crate::radio::change_stations(&mut self.stations, |s| s.add(station)) {
                         Ok(_) => {
                             page.cursor = self.stations.items.len().saturating_sub(1);
-                            page.notice = chilpa_i18n::t("Station added.");
+                            page.notice = crate::lang::t("Station added.");
                             page.mode = RadioMode::List;
                         }
                         Err(err) => page.notice = err.to_string(),
@@ -1065,8 +1065,8 @@ impl App {
                 if let Some(station) = station {
                     let name = station.display_name();
                     let msg = match crate::radio::change_stations(&mut self.stations, |s| s.add(station)) {
-                        Ok(true) => chilpa_i18n::t_args("Saved station {}.", &[&name]),
-                        Ok(false) => chilpa_i18n::t_args("Updated saved station {}.", &[&name]),
+                        Ok(true) => crate::lang::t_args("Saved station {}.", &[&name]),
+                        Ok(false) => crate::lang::t_args("Updated saved station {}.", &[&name]),
                         Err(err) => err.to_string(),
                     };
                     if let Some(page) = &mut self.radio_page { page.notice = msg; }
@@ -1158,7 +1158,7 @@ impl App {
         match done {
             Ok(Some((_, to))) => {
                 page.cursor = to;
-                page.notice = chilpa_i18n::t("Station moved.");
+                page.notice = crate::lang::t("Station moved.");
             }
             Ok(None) => page.cursor = page.cursor.min(self.stations.items.len().saturating_sub(1)),
             Err(err) => page.notice = err.to_string(),

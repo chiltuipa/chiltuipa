@@ -290,11 +290,11 @@ pub fn read(text: &str) -> Option<(i64, Vec<(i64, Reason)>)> {
 /// The reason in the listener's words. Literals, so that the extractor sees every text.
 pub fn say(reason: &Reason) -> String {
     match reason {
-        Reason::LikeRecord { title } => chilpa_i18n::t_args("Like {}", &[title]),
-        Reason::SameGenre { genre } => chilpa_i18n::t_args("Same genre: {}", &[genre]),
-        Reason::SameDecade { decade } => chilpa_i18n::t_args("Same decade: the {}s", &[&decade.to_string()]),
-        Reason::SameArtistNew { artist } => chilpa_i18n::t_args("More by {}", &[artist]),
-        Reason::NotPlayedYet => chilpa_i18n::t("Not played yet"),
+        Reason::LikeRecord { title } => crate::lang::tf("Like {}", "Like {}", 1, &[title]),
+        Reason::SameGenre { genre } => crate::lang::t_args("Same genre: {}", &[genre]),
+        Reason::SameDecade { decade } => crate::lang::t_args("Same decade: the {}s", &[&decade.to_string()]),
+        Reason::SameArtistNew { artist } => crate::lang::t_args("More by {}", &[artist]),
+        Reason::NotPlayedYet => crate::lang::t("Not played yet"),
     }
 }
 
@@ -806,7 +806,7 @@ impl App {
         // reader mode) have no place to keep, and nothing is put into what is being read.
         self.discover.row_shown = self.discover.waiting_row();
         if self.discover.row_shown && !self.reader.on {
-            return vec![Item::Heading(self.api.t("Discover")), Item::Waiting(if self.discover.late { self.api.t("Nothing for Discover yet; it comes by itself") } else { self.api.t("Building Discover from your library") })];
+            return vec![Item::Heading(crate::lang::t("Discover")), Item::Waiting(if self.discover.late { crate::lang::t("Nothing for Discover yet; it comes by itself") } else { crate::lang::t("Building Discover from your library") })];
         }
         if !self.discover.showable() {
             return Vec::new();
@@ -817,7 +817,7 @@ impl App {
         if rows.is_empty() {
             return Vec::new();
         }
-        std::iter::once(Item::Heading(self.api.t("Discover"))).chain(rows).collect()
+        std::iter::once(Item::Heading(crate::lang::t("Discover"))).chain(rows).collect()
     }
 
     /// `:discover on | off | again`.

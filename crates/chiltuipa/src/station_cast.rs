@@ -374,6 +374,7 @@ impl CastSnapshot {
                 CastPhase::Stopped => chilpa_i18n::t("Stopped"),
                 CastPhase::Failed => String::new(),
             },
+            connecting: matches!(self.phase, CastPhase::Connecting),
             error: self.error.clone(),
             ..Default::default()
         }
@@ -393,6 +394,7 @@ pub fn overlay_cast_status(base: &mut CastStatus, overlay: CastStatus) {
     base.name = overlay.name;
     base.protocol = overlay.protocol;
     base.state = overlay.state;
+    base.connecting = overlay.connecting;
     if !overlay.error.is_empty() {
         base.error = overlay.error;
     }

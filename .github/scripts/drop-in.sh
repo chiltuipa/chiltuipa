@@ -203,7 +203,7 @@ pristine=$(git -C "$chilpa" rev-parse HEAD)
 # Refuse to overwrite or collide with a crate Chilpa already has.
 check_names "$chilpa"
 
-# The user's path: scripts/setup.sh itself (checks the pin out, applies scripts/patches/, copies crates).
+# The user's path: scripts/setup.sh itself (checks the pin out, applies scripts/patches/, copies crates, joins what each adds to Chilpa's files).
 sh "$repo/scripts/setup.sh" "$chilpa"
 
 ours=$(list_crates)
@@ -231,17 +231,17 @@ $c"; fi
     for c in $ours; do
         echo "$keep" | grep -qxF -- "$c" && continue
         rm -rf "$chilpa/crates/$c"
+        # chiltuipa is a member by name, the others by a pattern.
         sed -i "\#^ *\"crates/$c\",\$#d" "$chilpa/Cargo.toml"
     done
-    # The other crates' lock entries are gone with them; cargo prunes and, for a crate
-    # whose patch hunks name dependencies the lock lacks, adds them. Nothing is upgraded.
+    # The other crates' lock entries are gone with them: cargo prunes what only they needed. Nothing is upgraded.
     (cd "$chilpa" && cargo metadata --format-version 1 >/dev/null)
-    # The patch carries the texts of all our crates. Those of the crates taken out leave the catalogs the way
-    # Chilpa removes them, with its own tool; a text of the crates kept that the patch lacks is still a fault.
+    # The catalogs have the texts of all our crates. Those of the crates taken out leave the catalogs the way
+    # Chilpa removes them, with its own tool; a text of the crates kept that they lack is still a fault.
     texts=$(cd "$chilpa" && tools/i18n/extract 2>&1) || { echo "$texts" >&2; exit 1; }
     echo "${texts%%$'\n'*}"
     if echo "$texts" | grep -qE "[^0-9](0*[1-9][0-9]*) new"; then
-        echo "drop-in: the catalogs in scripts/patches/ lack texts of $only:" >&2
+        echo "drop-in: the catalogs in scripts/patches/ lack texts of $only (scripts/patches/join.py --texts writes them):" >&2
         echo "$texts" >&2
         exit 1
     fi
@@ -269,10 +269,31 @@ done
 [ "$bad" = 0 ]
 
 # 2. Build and test each crate in Chilpa's tree, on Chilpa's lock.
-for c in $keep; do
-    echo "== cargo test --locked -p $c"
-    cargo "${no_services[@]}" test --locked -p "$c"
-done
+# With cargo-nextest installed, all crates compile together and run across the runner's
+# cores instead of serially; doctests still run through cargo test --doc.
+if command -v cargo-nextest >/dev/null 2>&1; then
+    pkg_args=()
+    for c in $keep; do pkg_args+=(-p "$c"); done
+    # Compiling all crates in $keep together can unify features enabled by another
+    # crate's dev-dependencies; check $only alone to keep the single-crate proof strict.
+    if [ -n "$only" ]; then
+        echo "== cargo check --locked -p $only"
+        cargo "${no_services[@]}" check --locked -p "$only"
+    fi
+    echo "== cargo nextest run --locked ${pkg_args[*]}"
+    cargo "${no_services[@]}" nextest run --locked --no-run "${pkg_args[@]}"
+    status=0
+    HTTPS_PROXY="http://127.0.0.1:9" NO_PROXY="127.0.0.1,localhost,::1" \
+        cargo "${no_services[@]}" nextest run --locked --no-fail-fast --no-tests=warn "${pkg_args[@]}" || status=$?
+    echo "== cargo test --locked --doc ${pkg_args[*]}"
+    cargo "${no_services[@]}" test --locked --doc --no-fail-fast "${pkg_args[@]}" || status=$?
+    [ "$status" = 0 ] || exit "$status"
+else
+    for c in $keep; do
+        echo "== cargo test --locked -p $c"
+        cargo "${no_services[@]}" test --locked -p "$c"
+    done
+fi
 # 0004-speakers-next-song.patch changes Chilpa's casting: it breaks none of Chilpa's own tests of it.
 if [ -z "$only" ]; then
     echo "== cargo test --locked -p chilpa-cast, and the casting and queue tests of chilpa-api (Chilpa's own tests, with our patch)"

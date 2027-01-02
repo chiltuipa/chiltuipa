@@ -1,0 +1,2 @@
+    # The player process: owns sound and queue, windows are clients on a socket; no drawing.
+    "chilpa-chiltuipa-tui-player": {"chilpa-chiltuipa-remote"},

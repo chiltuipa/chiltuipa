@@ -1,0 +1,116 @@
+msgid ""
+msgstr ""
+"Language: es\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "\"{}\" cannot be changed in the terminal; use the desktop window."
+msgstr "\"{}\" no se puede cambiar en la terminal; usa la ventana de escritorio."
+
+msgid "\"{}\" only tells how things stand; this row acts on it."
+msgstr "«{}» solo muestra el estado; esta fila actúa sobre él."
+
+msgid "\"{}\" waits for this setting: change this one first."
+msgstr "«{}» depende de este ajuste: cambia este primero."
+
+msgid "/ searches, Enter changes, Esc closes"
+msgstr "/ busca, Enter cambia, Esc cierra"
+
+msgid "Cancelled. Nothing was changed."
+msgstr "Cancelado. No se cambió nada."
+
+msgid "Change \"{}\" to \"{}\"? Press y to change it, any other key to leave it. {}"
+msgstr "¿Cambiar \"{}\" a \"{}\"? Pulsa y para cambiarlo, otra tecla para dejarlo. {}"
+
+msgid "Changed \"{}\"."
+msgstr "Se cambió \"{}\"."
+
+msgid "Enter asks first, then runs it."
+msgstr "Enter pregunta primero y luego lo ejecuta."
+
+msgid "Enter goes to the row that acts on this."
+msgstr "Enter va a la fila que actúa sobre esto."
+
+msgid "Enter opens a line to type in."
+msgstr "Enter abre una línea para escribir."
+
+msgid "Enter opens a line to type in. What you type is not shown."
+msgstr "Enter abre una línea para escribir. Lo que escribes no se muestra."
+
+msgid "Enter opens it in the browser."
+msgstr "Enter lo abre en el navegador."
+
+msgid "Enter opens the folder in the file manager."
+msgstr "Enter abre la carpeta en el gestor de archivos."
+
+msgid "Enter opens the page."
+msgstr "Enter abre la página."
+
+msgid "Enter or Right switches it on or off. Left does nothing."
+msgstr "Enter o Derecha lo activa o desactiva. Izquierda no hace nada."
+
+msgid "Enter or Right: next choice. Left: previous choice."
+msgstr "Enter o Derecha: opción siguiente. Izquierda: anterior."
+
+msgid "Left and Right change it by 5."
+msgstr "Izquierda y Derecha lo cambian en 5."
+
+msgid "No setting matches."
+msgstr "Ningún ajuste coincide."
+
+msgid "Not saved: \"{}\" is still \"{}\"."
+msgstr "No se guardó: \"{}\" sigue siendo \"{}\"."
+
+msgid "Not saved: \"{}\"."
+msgstr "No se guardó: \"{}\"."
+
+msgid "Run"
+msgstr "Ejecutar"
+
+msgid "This changes how playback or the output works and can change what you hear."
+msgstr "Cambia cómo funciona la reproducción o la salida y puede cambiar lo que oyes."
+
+msgid "This changes what the whole program shows or reaches."
+msgstr "Cambia lo que muestra o alcanza todo el programa."
+
+msgid "This is for information; there is nothing to change."
+msgstr "Esto es informativo; no hay nada que cambiar."
+
+msgid "This one is shown here and cannot be changed on this page."
+msgstr "Esto se muestra aquí y no se puede cambiar en esta página."
+
+msgid "This takes effect the next time the program starts."
+msgstr "Se aplica la próxima vez que se inicie el programa."
+
+msgid "browser"
+msgstr "navegador"
+
+msgid "button"
+msgstr "botón"
+
+msgid "fixed"
+msgstr "fijo"
+
+msgid "info"
+msgstr "información"
+
+msgid "not set"
+msgstr "sin definir"
+
+msgid "opens folder"
+msgstr "abre carpeta"
+
+msgid "opens page"
+msgstr "abre página"
+
+msgid "playback"
+msgstr "reproducción"
+
+msgid "restart"
+msgstr "reiniciar"
+
+msgid "set"
+msgstr "definido"
+
+msgid "{} \"{}\"? Press y to run it, any other key to cancel. {}"
+msgstr "¿{} \"{}\"? Pulsa y para ejecutarlo, otra tecla para cancelar. {}"

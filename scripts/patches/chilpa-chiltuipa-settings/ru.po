@@ -1,0 +1,116 @@
+msgid ""
+msgstr ""
+"Language: ru\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
+
+msgid "\"{}\" cannot be changed in the terminal; use the desktop window."
+msgstr "«{}» нельзя изменить в терминале; используйте настольное окно."
+
+msgid "\"{}\" only tells how things stand; this row acts on it."
+msgstr "«{}» только показывает состояние; действие выполняет эта строка."
+
+msgid "\"{}\" waits for this setting: change this one first."
+msgstr "«{}» зависит от этой настройки: сначала измените её."
+
+msgid "/ searches, Enter changes, Esc closes"
+msgstr "/ — поиск, Enter — изменить, Esc — закрыть"
+
+msgid "Cancelled. Nothing was changed."
+msgstr "Отменено. Ничего не изменено."
+
+msgid "Change \"{}\" to \"{}\"? Press y to change it, any other key to leave it. {}"
+msgstr "Изменить «{}» на «{}»? y — изменить, любая другая клавиша — оставить. {}"
+
+msgid "Changed \"{}\"."
+msgstr "Изменено: «{}»."
+
+msgid "Enter asks first, then runs it."
+msgstr "Enter сначала спросит, затем выполнит."
+
+msgid "Enter goes to the row that acts on this."
+msgstr "Enter переходит к строке, которая выполняет действие."
+
+msgid "Enter opens a line to type in."
+msgstr "Enter открывает строку для ввода."
+
+msgid "Enter opens a line to type in. What you type is not shown."
+msgstr "Enter открывает строку для ввода. Вводимый текст не отображается."
+
+msgid "Enter opens it in the browser."
+msgstr "Enter открывает это в браузере."
+
+msgid "Enter opens the folder in the file manager."
+msgstr "Enter открывает папку в файловом менеджере."
+
+msgid "Enter opens the page."
+msgstr "Enter открывает страницу."
+
+msgid "Enter or Right switches it on or off. Left does nothing."
+msgstr "Enter или вправо включает или выключает. Влево ничего не делает."
+
+msgid "Enter or Right: next choice. Left: previous choice."
+msgstr "Enter или вправо: следующий вариант. Влево: предыдущий."
+
+msgid "Left and Right change it by 5."
+msgstr "Влево и вправо меняют на 5."
+
+msgid "No setting matches."
+msgstr "Подходящих настроек нет."
+
+msgid "Not saved: \"{}\" is still \"{}\"."
+msgstr "Не сохранено: «{}» по-прежнему «{}»."
+
+msgid "Not saved: \"{}\"."
+msgstr "Не сохранено: «{}»."
+
+msgid "Run"
+msgstr "Запустить"
+
+msgid "This changes how playback or the output works and can change what you hear."
+msgstr "Это меняет воспроизведение или работу выхода и может изменить то, что вы слышите."
+
+msgid "This changes what the whole program shows or reaches."
+msgstr "Это меняет то, что показывает вся программа или к чему она обращается."
+
+msgid "This is for information; there is nothing to change."
+msgstr "Это только для сведения; менять здесь нечего."
+
+msgid "This one is shown here and cannot be changed on this page."
+msgstr "Здесь только показывается, изменить на этой странице нельзя."
+
+msgid "This takes effect the next time the program starts."
+msgstr "Вступит в силу при следующем запуске программы."
+
+msgid "browser"
+msgstr "браузер"
+
+msgid "button"
+msgstr "кнопка"
+
+msgid "fixed"
+msgstr "фиксировано"
+
+msgid "info"
+msgstr "сведения"
+
+msgid "not set"
+msgstr "не задано"
+
+msgid "opens folder"
+msgstr "открывает папку"
+
+msgid "opens page"
+msgstr "открывает страницу"
+
+msgid "playback"
+msgstr "воспроизведение"
+
+msgid "restart"
+msgstr "перезапуск"
+
+msgid "set"
+msgstr "задано"
+
+msgid "{} \"{}\"? Press y to run it, any other key to cancel. {}"
+msgstr "{} «{}»? y — выполнить, любая другая клавиша — отмена. {}"

@@ -18,11 +18,11 @@ use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 /// Human-readable label for a folder's rescan schedule.
 fn policy_label(policy: ScanPolicy) -> String {
     match policy {
-        ScanPolicy::Manual => chilpa_i18n::t("By hand"),
-        ScanPolicy::Startup => chilpa_i18n::t("At start"),
-        ScanPolicy::Every12Hours => chilpa_i18n::t("Every 12 hours"),
-        ScanPolicy::Every24Hours => chilpa_i18n::t("Every 24 hours"),
-        ScanPolicy::Weekly => chilpa_i18n::t("Weekly"),
+        ScanPolicy::Manual => crate::lang::t("By hand"),
+        ScanPolicy::Startup => crate::lang::t("At start"),
+        ScanPolicy::Every12Hours => crate::lang::t("Every 12 hours"),
+        ScanPolicy::Every24Hours => crate::lang::t("Every 24 hours"),
+        ScanPolicy::Weekly => crate::lang::t("Weekly"),
     }
 }
 
@@ -57,8 +57,8 @@ impl Line {
             Line::Root { path, shown, tracks, reachable, scanned, policy } => {
                 let name = path.trim_end_matches(std::path::is_separator).rsplit(std::path::is_separator).next().filter(|name| !name.is_empty()).unwrap_or(path);
                 let state = match (reachable, scanned) {
-                    (false, _) => chilpa_i18n::t("Not found on disk"),
-                    (_, false) => chilpa_i18n::t("Not checked yet"),
+                    (false, _) => crate::lang::t("Not found on disk"),
+                    (_, false) => crate::lang::t("Not checked yet"),
                     _ => count(tracks),
                 };
                 format!("{name} · {state} · {} · {shown}", policy_label(*policy))
@@ -66,7 +66,7 @@ impl Line {
             Line::Dir { name, tracks, .. } => format!("{name}/ · {}", count(tracks)),
             Line::Song(row) => {
                 let title = if row.title.is_empty() { row.path.rsplit(std::path::is_separator).next().unwrap_or_default().to_string() } else { row.title.clone() };
-                if row.available { title } else { format!("{title} · {}", chilpa_i18n::t("File not found. r reads this folder again")) }
+                if row.available { title } else { format!("{title} · {}", crate::lang::t("File not found. r reads this folder again")) }
             }
         }
     }
@@ -113,13 +113,13 @@ impl Folders {
 
     /// The open question, or nothing. The keys come first: a narrow window cuts off the end.
     pub fn question(&self) -> String {
-        self.leaving.as_ref().map(|(_, shown)| chilpa_i18n::t_args("Take this folder out of the library? y yes, n no. Its files stay where they are: {}", &[shown])).unwrap_or_default()
+        self.leaving.as_ref().map(|(_, shown)| crate::lang::t_args("Take this folder out of the library? y yes, n no. Its files stay where they are: {}", &[shown])).unwrap_or_default()
     }
 }
 
 /// The words for a reading of the library that came to no good end.
 pub(super) fn reading_stopped(error: &str) -> String {
-    chilpa_i18n::t_args("Reading the library stopped: {}", &[error])
+    crate::lang::t_args("Reading the library stopped: {}", &[error])
 }
 
 impl App {
@@ -139,7 +139,7 @@ impl App {
     pub fn folders_title(&self) -> String {
         match self.folders.as_ref().map(|f| f.dir.as_str()) {
             Some(dir) if !dir.is_empty() => dir.to_string(),
-            _ => chilpa_i18n::t("Library folders"),
+            _ => crate::lang::t("Library folders"),
         }
     }
 
@@ -184,7 +184,7 @@ impl App {
         }
         // Said as well as drawn: an empty page has no row a screen reader could read.
         if lines.is_empty() && !dir.is_empty() {
-            page.notice = chilpa_i18n::t("No music here. Left goes up.");
+            page.notice = crate::lang::t("No music here. Left goes up.");
         }
         (page.lines, page.dir) = (lines, dir);
     }
@@ -200,7 +200,7 @@ impl App {
                 KeyCode::Char('y' | 'Y') => self.folders_forget(),
                 KeyCode::Char('n' | 'N') | KeyCode::Esc => {
                     page.leaving = None;
-                    page.notice = chilpa_i18n::t("Kept");
+                    page.notice = crate::lang::t("Kept");
                 }
                 _ => {}
             };
@@ -223,7 +223,7 @@ impl App {
             KeyCode::Char('s') => self.folders_cycle_policy(),
             KeyCode::Char('d') | KeyCode::Delete => match page.lines.get(page.cursor) {
                 Some(Line::Root { path, shown, .. }) => page.leaving = Some((path.clone(), shown.clone())),
-                Some(_) => page.notice = chilpa_i18n::t("Only a whole folder of the library can be taken out; go up with the Left key"),
+                Some(_) => page.notice = crate::lang::t("Only a whole folder of the library can be taken out; go up with the Left key"),
                 None => {}
             },
             _ => {}
@@ -256,7 +256,7 @@ impl App {
             }
             Some(Line::Song(row)) if !row.available => {
                 if let Some(page) = &mut self.folders {
-                    page.notice = chilpa_i18n::t("File not found. r reads this folder again");
+                    page.notice = crate::lang::t("File not found. r reads this folder again");
                 }
             }
             Some(Line::Song(_)) => {
@@ -291,7 +291,7 @@ impl App {
             self.api.dismiss_scan_status();
         }
         self.rescanning = self.api.start_scan(std::path::Path::new(&root));
-        let said = if self.rescanning { chilpa_i18n::t("Reading this folder again") } else { self.scan_failure() };
+        let said = if self.rescanning { crate::lang::t("Reading this folder again") } else { self.scan_failure() };
         if let Some(page) = &mut self.folders {
             page.notice = said;
         }
@@ -312,7 +312,7 @@ impl App {
             self.api.dismiss_scan_status();
         }
         self.rescanning = self.api.rescan();
-        if self.rescanning { chilpa_i18n::t("Reading the folders of the library again") } else { self.scan_failure() }
+        if self.rescanning { crate::lang::t("Reading the folders of the library again") } else { self.scan_failure() }
     }
 
     /// Cycles the selected library folder's scan schedule and saves it to Chilpa's settings.
@@ -321,7 +321,7 @@ impl App {
         let Some(Line::Root { path, policy, .. }) = page.lines.get(page.cursor) else {
             if let Some(page) = &mut self.folders {
                 if !page.lines.is_empty() {
-                    page.notice = chilpa_i18n::t("Only a whole folder of the library can change its schedule; go up with the Left key");
+                    page.notice = crate::lang::t("Only a whole folder of the library can change its schedule; go up with the Left key");
                 }
             }
             return;
@@ -334,8 +334,8 @@ impl App {
             self.folders_read(dir);
             if let Some(page) = &mut self.folders {
                 page.notice = match saved {
-                    Ok(()) => chilpa_i18n::t_args("Read again: {}", &[&label]),
-                    Err(why) => chilpa_i18n::t_args("Read again: {} (settings not saved: {})", &[&label, &why.to_string()]),
+                    Ok(()) => crate::lang::t_args("Read again: {}", &[&label]),
+                    Err(why) => crate::lang::t_args("Read again: {} (settings not saved: {})", &[&label, &why.to_string()]),
                 };
             }
         } else {
@@ -351,12 +351,12 @@ impl App {
         let Some((path, shown)) = self.folders.as_mut().and_then(|page| page.leaving.take()) else { return };
         // The facade finds the folder by this text; a name it could not read whole may stand for another one.
         let done = !path.contains(char::REPLACEMENT_CHARACTER) && self.api.forget_folder(&path);
-        let mut said = if done { chilpa_i18n::t_args("Out of the library, its files are where they were: {}", &[&shown]) } else { self.scan_failure() };
+        let mut said = if done { crate::lang::t_args("Out of the library, its files are where they were: {}", &[&shown]) } else { self.scan_failure() };
         // A song belongs to the folder that read it last: a folder of the library inside this one reads its own again.
         let inside = std::path::Path::new(&path);
         if done && self.api.library_folders().iter().any(|f| std::path::Path::new(&f.path).starts_with(inside)) {
             self.rescanning = self.api.rescan();
-            said = format!("{said}. {}", chilpa_i18n::t("The folders inside it that are still in the library are read again"));
+            said = format!("{said}. {}", crate::lang::t("The folders inside it that are still in the library are read again"));
         }
         self.folders_read(String::new());
         if done {
@@ -370,7 +370,7 @@ impl App {
     /// The facade's own words for why a scan or a removal did not happen.
     fn scan_failure(&mut self) -> String {
         let status = self.api.scan_status().error.clone();
-        [status, self.api.now_playing().error.clone()].into_iter().find(|why| !why.is_empty()).unwrap_or_else(|| chilpa_i18n::t("The library could not be changed"))
+        [status, self.api.now_playing().error.clone()].into_iter().find(|why| !why.is_empty()).unwrap_or_else(|| crate::lang::t("The library could not be changed"))
     }
 
     /// Reads the page again when a scan has changed what the library holds, and says when a reading of the

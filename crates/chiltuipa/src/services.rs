@@ -68,37 +68,117 @@ impl Drop for Keeping {
     }
 }
 
-static LANGUAGE_OVERRIDE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+static LANGUAGE_OVERRIDE: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
 
-/// Validates a `--language CODE` value against `chilpa_i18n::languages()` and applies it for this run only.
+/// Validates a `--language CODE` value against `chilpa_i18n::languages()` plus chiltuipa's `ko` catalog.
 pub fn parse_language_code(raw: &str) -> Result<&'static str, String> {
+    if raw == crate::lang::CODE {
+        return Ok(crate::lang::CODE);
+    }
     let codes = chilpa_i18n::languages();
     if let Some(&code) = codes.iter().find(|&&c| c == raw) {
         return Ok(code);
     }
     let mut list = codes.to_vec();
+    list.push(crate::lang::CODE);
     list.sort_unstable();
-    Err(chilpa_i18n::t_args("Unknown language \"{}\"; choose one of: {}.", &[&chilpa_chiltuipa_open::plain(raw, 40), &list.join(", ")]))
+    Err(crate::lang::t_args("Unknown language \"{}\"; choose one of: {}.", &[&chilpa_chiltuipa_open::plain(raw, 40), &list.join(", ")]))
 }
 
 /// Remembers `--language CODE` for this run and applies it now (nothing saved).
 pub fn set_language_override(code: &'static str) {
-    chilpa_i18n::set_language(code);
-    let _ = LANGUAGE_OVERRIDE.set(code.to_string());
-}
-
-/// Re-applies `--language CODE` after a `Chilpa` facade has loaded the saved or environment language.
-pub fn apply_language_override() {
-    if let Some(code) = LANGUAGE_OVERRIDE.get() {
+    crate::lang::register();
+    if code == crate::lang::CODE {
+        chilpa_i18n::set_language("en");
+        crate::lang::set_korean(true);
+    } else {
+        crate::lang::set_korean(false);
         chilpa_i18n::set_language(code);
     }
+    if let Ok(mut held) = LANGUAGE_OVERRIDE.lock() {
+        *held = Some(code);
+    }
+}
+
+/// Clears any `--language` override (used in tests).
+pub fn clear_language_override() {
+    if let Ok(mut held) = LANGUAGE_OVERRIDE.lock() {
+        *held = None;
+    }
+    crate::lang::set_korean(false);
+}
+
+/// Re-applies `--language CODE`, saved `ui.language = ko`, or system Korean locale after facade init.
+pub fn apply_language_override(api: &chilpa_api::Chilpa) {
+    crate::lang::register();
+    let held = LANGUAGE_OVERRIDE.lock().ok().and_then(|g| *g);
+    if let Some(code) = held {
+        if code == crate::lang::CODE {
+            chilpa_i18n::set_language("en");
+            crate::lang::set_korean(true);
+        } else {
+            crate::lang::set_korean(false);
+            chilpa_i18n::set_language(code);
+        }
+        return;
+    }
+    let pref = api.preference(crate::lang::PREF_KEY);
+    let saved = api.settings().language;
+    let ko = match (pref.as_deref(), saved.as_str()) {
+        (Some(crate::lang::CODE), _) => true,
+        (Some("") | None, "") => crate::lang::from_environment(),
+        (None, crate::lang::CODE) => true,
+        _ => false,
+    };
+    if ko {
+        chilpa_i18n::set_language("en");
+    }
+    crate::lang::set_korean(ko);
+}
+
+/// Active display language code, returning `"ko"` when chiltuipa's Korean catalog is active.
+pub fn current_language(api: &chilpa_api::Chilpa) -> &'static str {
+    if crate::lang::is_korean() { crate::lang::CODE } else { api.language() }
+}
+
+/// Switches and saves the display language, supporting `"ko"` alongside Chilpa's nine catalogs.
+pub fn choose_language(api: &mut chilpa_api::Chilpa, code: &str) -> Result<(), String> {
+    if code == crate::lang::CODE {
+        api.remember_preference_checked(crate::lang::PREF_KEY, crate::lang::CODE)?;
+        chilpa_i18n::set_language("en");
+        crate::lang::set_korean(true);
+        if let Ok(mut held) = LANGUAGE_OVERRIDE.lock() {
+            if held.is_some() {
+                *held = Some(crate::lang::CODE);
+            }
+        }
+        return Ok(());
+    }
+    if !code.is_empty() && !api.languages().contains(&code) {
+        return Ok(());
+    }
+    if api.preference(crate::lang::PREF_KEY).is_some_and(|v| !v.is_empty()) {
+        api.remember_preference_checked(crate::lang::PREF_KEY, "")?;
+    }
+    api.choose_language(code);
+    let ko = code.is_empty() && crate::lang::from_environment();
+    if ko {
+        chilpa_i18n::set_language("en");
+    }
+    crate::lang::set_korean(ko);
+    if let Ok(mut held) = LANGUAGE_OVERRIDE.lock() {
+        if held.is_some() {
+            *held = Some(api.language());
+        }
+    }
+    Ok(())
 }
 
 /// Chilpa's facade, made the way every part of this program makes it. A program that was killed on a station has
 /// left the address of its relay in the queue: it is taken out.
 pub fn new_facade() -> chilpa_api::Chilpa {
     let mut api = chilpa_api::Chilpa::new();
-    apply_language_override();
+    apply_language_override(&api);
     crate::player::engine::forget_relay(&mut api);
     keep();
     api
@@ -111,7 +191,7 @@ pub fn held_off(key: &str) -> bool {
 
 /// Why they are off, for the settings page.
 pub fn reason() -> String {
-    chilpa_i18n::t("Off in this program: Chilpa's online services are meant for Chilpa's own builds. The setting in the file is not changed.")
+    crate::lang::t("Off in this program: Chilpa's online services are meant for Chilpa's own builds. The setting in the file is not changed.")
 }
 
 /// The rows of the settings page, told the truth about the two switches: off, and not to be changed here (a change
@@ -121,6 +201,15 @@ pub fn told(mut rows: Vec<chilpa_chiltuipa_settings::Entry>) -> Vec<chilpa_chilt
     for row in rows.iter_mut().filter(|row| row.key == "updates.changelog") {
         row.kind = chilpa_chiltuipa_settings::Kind::Web;
         row.value = crate::intro::CHANGES_URL.into();
+    }
+    for row in rows.iter_mut().filter(|row| row.key == "appearance.language") {
+        if !row.values.iter().any(|v| v == crate::lang::CODE) {
+            row.values.push(crate::lang::CODE.into());
+            row.options.push(crate::lang::SELF_NAME.into());
+        }
+        if crate::lang::is_korean() {
+            row.value = crate::lang::CODE.into();
+        }
     }
     for row in rows.iter_mut().filter(|row| held_off(&row.key)) {
         row.kind = chilpa_chiltuipa_settings::Kind::Fixed;
@@ -136,12 +225,12 @@ pub fn told(mut rows: Vec<chilpa_chiltuipa_settings::Entry>) -> Vec<chilpa_chilt
 
 /// The lyrics page, when nothing was found and the reason is partly ours: said once, as a row of its own.
 pub fn lyrics_note() -> Option<String> {
-    held_off("integrations.lyrics.service").then(|| chilpa_i18n::t("This program does not ask Chilpa's lyrics service"))
+    held_off("integrations.lyrics.service").then(|| crate::lang::t("This program does not ask Chilpa's lyrics service"))
 }
 
 /// What Last.fm's "Connect" says here: it goes through Chilpa's online service, so nothing is sent.
 pub fn lastfm_words() -> String {
-    chilpa_i18n::t("Last.fm needs Chilpa's online service, which this program does not use. Nothing was sent.")
+    crate::lang::t("Last.fm needs Chilpa's online service, which this program does not use. Nothing was sent.")
 }
 
 /// An isolated profile directory held for the lifetime of a unit test.

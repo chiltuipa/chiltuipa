@@ -13,12 +13,12 @@ use unicode_width::UnicodeWidthStr;
 
 /// Draws the page into `area`; gives back where its lines are, for the mouse.
 pub fn draw(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) -> Rect {
-    let title = app.folders_title();
+    let title = crate::lang::translate(&app.folders_title());
     let Some(mut page) = app.folders.take() else { return Rect::default() };
     let block = Block::new().borders(Borders::TOP).border_style(look.dim).title(format!(" {title} "));
     let mut list = block.inner(area);
     frame.render_widget(block, area);
-    let (said, style) = if page.asking() { (page.question(), look.accent) } else { (page.notice.clone(), look.dim) };
+    let (said, style) = if page.asking() { (crate::lang::translate(&page.question()), look.accent) } else { (crate::lang::translate(&page.notice), look.dim) };
     if !said.is_empty() && list.height > 1 && list.width > 0 {
         // Whole when it fits in half of the page: a question that is cut off cannot be answered.
         let wanted = (said.width() as u16).div_ceil(list.width.max(1)).saturating_add(u16::from(said.width() > usize::from(list.width)));
@@ -30,7 +30,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) -> Rect {
     page.top = page.top.min(page.cursor).max((page.cursor + 1).saturating_sub(height)).min(page.lines.len().saturating_sub(height));
     let width = usize::from(list.width);
     if page.lines.is_empty() {
-        frame.render_widget(Paragraph::new(Line::styled(fit(&format!("  {}", if page.dir.is_empty() { chilpa_i18n::t("No folders yet. Press a to add one.") } else { chilpa_i18n::t("No music here. Left goes up.") }), width), look.dim)), list);
+        frame.render_widget(Paragraph::new(Line::styled(fit(&format!("  {}", crate::lang::translate(&if page.dir.is_empty() { chilpa_i18n::t("No folders yet. Press a to add one.") } else { chilpa_i18n::t("No music here. Left goes up.") })), width), look.dim)), list);
         focus(frame, Rect { height: 1, ..list });
     }
     let lines: Vec<Line> = page

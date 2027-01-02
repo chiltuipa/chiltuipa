@@ -1,0 +1,101 @@
+msgid ""
+msgstr ""
+"Language: fr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "\"{}\" is off. Turn it on with d to sync it."
+msgstr "« {} » est désactivé. Activez-le avec d pour le synchroniser."
+
+msgid "1 Navidrome or another OpenSubsonic server · 2 Jellyfin · 3 Plex · Esc back"
+msgstr "1 Navidrome ou autre serveur OpenSubsonic · 2 Jellyfin · 3 Plex · Esc retour"
+
+msgid "Added \"{}\"."
+msgstr "« {} » ajouté."
+
+msgid "Address of the server:"
+msgstr "Adresse du serveur :"
+
+msgid "Choose at least one library."
+msgstr "Choisissez au moins une bibliothèque."
+
+msgid "Code:"
+msgstr "Code :"
+
+msgid "Enter go on · Tab next field · Esc cancel"
+msgstr "Enter continuer · Tab champ suivant · Esc annuler"
+
+msgid "Enter it at:"
+msgstr "Saisissez-le sur :"
+
+msgid "Kept \"{}\"."
+msgstr "« {} » conservé."
+
+msgid "No servers yet. Press a to add one."
+msgstr "Aucun serveur pour le moment. a pour en ajouter un."
+
+msgid "Password:"
+msgstr "Mot de passe :"
+
+msgid "Playlists of yours that hold its songs lose them."
+msgstr "Vos playlists qui contiennent ses morceaux les perdent."
+
+msgid "Remove \"{}\"? These leave the library: tracks {}, albums {}, playlists {}, plays {}."
+msgstr "Retirer « {} » ? Quittent la bibliothèque : pistes {}, albums {}, playlists {}, écoutes {}."
+
+msgid "The password is an API key (Space turns it on):"
+msgstr "Le mot de passe est une clé API (Space l'active) :"
+
+msgid "The server is gone from the list."
+msgstr "Le serveur n'est plus dans la liste."
+
+msgid "This server reads only the password itself. Send it, on this network only?"
+msgstr "Ce serveur ne lit que le mot de passe lui-même. L'envoyer, sur ce réseau uniquement ?"
+
+msgid "User:"
+msgstr "Utilisateur :"
+
+msgid "Waiting for the code to be entered · Esc cancel"
+msgstr "En attente de la saisie du code · Esc annuler"
+
+msgid "What leaves the library with \"{}\" could not be read, so nothing was removed. Try again."
+msgstr "Impossible de lire ce qui quitterait la bibliothèque avec « {} », rien n'a donc été retiré. Réessayez."
+
+msgid "Working…"
+msgstr "Traitement…"
+
+msgid "does not answer"
+msgstr "ne répond pas"
+
+msgid "no"
+msgstr "non"
+
+msgid "off"
+msgstr "désactivé"
+
+msgid "plain http"
+msgstr "http non chiffré"
+
+msgid "syncing"
+msgstr "synchronisation"
+
+msgid "y removes · any other key keeps it"
+msgstr "y retire · toute autre touche le garde"
+
+msgid "y removes, any other key keeps it."
+msgstr "y retire, toute autre touche le garde."
+
+msgid "y sends the password · n cancels"
+msgstr "y envoie le mot de passe · n annule"
+
+msgid "yes"
+msgstr "oui"
+
+msgid "↑↓ move · Enter choose · Esc cancel"
+msgstr "↑↓ déplacer · Enter choisir · Esc annuler"
+
+msgid "↑↓ move · Space choose · Enter add the server · Esc cancel"
+msgstr "↑↓ déplacer · Space choisir · Enter ajouter le serveur · Esc annuler"
+
+msgid "↑↓ move · a add · s sync · d turn off or on · x remove · Esc close"
+msgstr "↑↓ choisir · a ajouter · s synchro · d activer/désactiver · x retirer · Esc fermer"
