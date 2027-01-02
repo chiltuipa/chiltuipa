@@ -49,8 +49,10 @@ fn a_change_is_judged_from_files() {
     let text = String::from_utf8(out.stdout).unwrap();
     assert_eq!(out.status.code(), Some(0), "{text}");
     // Nobody speaks over the other song, so the recogniser, which would fail, is not asked.
-    assert_eq!(text.lines().filter(|l| l.starts_with("ok  ")).count(), 14, "{text}");
-    assert!(text.lines().any(|l| l.starts_with("ok    understood") && l.contains(" - ")), "{text}");
+    assert_eq!(text.lines().filter(|l| l.starts_with("ok  ")).count(), 15, "{text}");
+    for check in ["ok    understood", "ok    sentence"] {
+        assert!(text.lines().any(|l| l.starts_with(check) && l.contains(" - ")), "{text}");
+    }
 
     let out = run(&[&bad, "--old", &old, "--new", &new], "");
     let text = String::from_utf8(out.stdout).unwrap();

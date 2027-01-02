@@ -16,9 +16,9 @@ chiltuipa-dj-judge CHANGE.wav --old OLD.wav --new NEW.wav [--sheet SHEET.json [-
     Listens to a change from one song to the next and prints a line for each check.
     The change begins with the old song alone and ends with the new one alone, 4 s or more each.
     --sheet   a mix sheet that says where in the songs to look; --change N takes its change N, from 0
-    --words   a speech recogniser says whether a voice over the other song can be understood. Everything behind it
-              is its command, so it comes last. It gets a WAV file as its last word and prints lines such as
-              [00:00:01.200 --> 00:00:01.600] word
+    --words   a speech recogniser says whether a voice over the other song can be understood, and whether a
+              sentence is cut. Everything behind it is its command, so it comes last. It gets a WAV file as its last
+              word and prints lines such as [00:00:01.200 --> 00:00:01.600] word
     Exit: 0 every check passed, 1 one failed, 2 there is no verdict.
 
 chiltuipa-dj-judge blind FOLDER [--result FILE] [--player COMMAND]

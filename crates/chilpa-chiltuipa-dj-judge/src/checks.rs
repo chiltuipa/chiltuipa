@@ -36,6 +36,8 @@ pub enum Check {
     /// A voice over the other song that a speech recogniser no longer understands. It is checked only when there is
     /// a recogniser, so it is not in [`Check::ALL`].
     Understood,
+    /// A sentence of which only a part is heard, as the song comes or goes within it. Also only with a recogniser.
+    Sentence,
 }
 
 impl Check {
@@ -66,6 +68,7 @@ impl Check {
             Check::Speed => ("speed", "%", "how far a song is from its own speed; 10 with only drums counts as 5"),
             Check::SpeedUnderVoice => ("speed under voice", "%", "change of speed within about a second while the voice is heard"),
             Check::Understood => ("understood", "of 1", "words lost under the other song, of six one after the other"),
+            Check::Sentence => ("sentence", "words", "words that are missing of a sentence that is heard in part"),
         }
     }
 
@@ -92,6 +95,8 @@ impl Check {
             Check::SpeedUnderVoice => 2.0,
             // A first guess: a recogniser misses a word now and then by itself. To be set from judged examples.
             Check::Understood => 0.5,
+            // A borrowed line is a whole sentence, with every word in it.
+            Check::Sentence => 0.0,
         }
     }
 
@@ -119,7 +124,7 @@ pub fn all(case: &Case) -> Vec<Line> {
             Check::Speed => speed(case),
             Check::SpeedUnderVoice => speed_under_voice(case),
             // Asked for apart, as it needs a recogniser.
-            Check::Understood => None,
+            Check::Understood | Check::Sentence => None,
         };
         Line { check, figure: found.map(|f| f.0), at: found.and_then(|f| f.1) }
     };
