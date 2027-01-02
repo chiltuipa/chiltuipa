@@ -7,7 +7,7 @@
 //! command line asked for it; an action the console does not have leaves a
 //! notice and changes nothing else; a locked volume is never written.
 
-use super::{key_rows, route, App};
+use super::{route, App};
 use chilpa_api::navigation::{Route, Screen};
 use chilpa_api::Repeat;
 use serde_json::Value;
@@ -124,6 +124,8 @@ impl App {
                 "artist" => self.go(route(Screen::Artist, 0, &self.now.artist.clone())),
                 "settings" => self.open_settings(),
                 "language" => self.open_language(),
+                // Where the playing song was started from: the desktop keeps that place, this program does not.
+                "source" => self.notice = format!("{} is not in the console version", self.action_label("nav.current.source")),
                 _ => self.go(Route::of(Screen::Albums)),
             },
             "nav.back" | "nav.forward" => {
@@ -237,7 +239,7 @@ impl App {
     }
 
     fn action_label(&mut self, id: &str) -> String {
-        key_rows(&self.api.keys_json()).into_iter().find(|row| row.id == id).map_or_else(|| id.to_string(), |row| row.label)
+        super::help::every_row(&self.api.keys_json()).into_iter().find(|row| row.id == id).map_or_else(|| id.to_string(), |row| row.label)
     }
 
     /// Whether a live station is the source; the listener is told that there is no seeking in it.

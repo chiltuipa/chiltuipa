@@ -3,7 +3,7 @@
 mod common;
 
 use chilpa_api::{Chilpa, Pressed, Scope};
-use chiltuipa::app::{key_rows, KeyRow};
+use chiltuipa::app::{key_rows, App, KeyRow, NO_KEY_HERE};
 use chiltuipa::keys::{plain_terminal_sends, same_byte, to_qt};
 use common::turn;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -104,4 +104,45 @@ fn vi_is_only_the_default_and_leaves_no_choice_behind() {
     app = chiltuipa::app::App::new(chiltuipa::services::new_facade(), common::terminal(true, false), true);
     assert_eq!(app.api.shortcut_shown("list.down"), "", "the listener's own choice is kept");
     app.api.keys_command("keymap", "vi");
+}
+
+#[test]
+fn the_desktops_keys_for_what_is_not_here_say_nothing_here() {
+    let _turn = turn();
+    for keymap in ["vi", "letters", "default"] {
+        chiltuipa::services::new_facade().keys_command("keymap", keymap);
+        let mut app = App::new(chiltuipa::services::new_facade(), common::terminal(true, false), true);
+        for id in NO_KEY_HERE {
+            let shown = app.api.shortcut_shown(id);
+            assert!(!shown.is_empty(), "{id}: Chilpa has no key for it any more, and the exception can go");
+            assert!(!key_rows(&app.api.keys_json()).iter().any(|row| row.id == id), "{keymap}: {id} is listed");
+            app.notice.clear();
+            for event in presses(&shown) {
+                app.key(event);
+            }
+            assert!(!app.notice.contains("not in the console version"), "{keymap}: {shown} said {:?}", app.notice);
+        }
+    }
+    chiltuipa::services::new_facade().keys_command("keymap", "vi");
+}
+
+#[test]
+fn a_key_given_in_the_desktop_to_what_is_not_here_takes_none_away_and_stays_written_down() {
+    let _turn = turn();
+    // As Chilpa 0.1.7 writes them: "n" given to its details while another keymap was the chosen one.
+    let own = r#"{"nav.current.album":"f","playback.mute":"x","ui.details":"n"}"#;
+    for (keymap, n, f) in [("", "search.next", "list.favorite"), ("vi", "search.next", "list.favorite"), ("letters", "playback.next", "playback.favorite")] {
+        let mut api = chiltuipa::services::new_facade();
+        api.remember_preference("ui.keys.keymap", keymap);
+        api.remember_preference("ui.keys.own", own);
+        let mut app = App::new(chiltuipa::services::new_facade(), common::terminal(true, false), true);
+        assert_eq!(app.api.shortcut_shown(n), "N", "{keymap}");
+        assert_eq!(app.api.shortcut_shown(f), "F", "{keymap}");
+        assert_eq!(app.api.shortcut_shown("playback.mute"), "X", "{keymap}: the listener's other keys stay");
+        assert_eq!(app.api.preference("ui.keys.own").as_deref(), Some(own), "{keymap}: the desktop finds its keys as they were");
+        assert_eq!(app.api.preference("ui.keys.keymap").as_deref(), Some(keymap));
+    }
+    let mut api = chiltuipa::services::new_facade();
+    api.keys_command("reset-all", "");
+    api.keys_command("keymap", "vi");
 }
