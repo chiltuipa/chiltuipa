@@ -81,6 +81,9 @@ msgstr "--swarm 接受詞語而非檔案：請將詞語寫成一個參數，例�
 msgid "0 to 5 stars, Esc cancels"
 msgstr "0 到 5 顆星，Esc 取消"
 
+msgid ":playlist import! takes one playlist file, not a folder"
+msgstr ":playlist import! 只接受一個播放清單檔案，不接受資料夾"
+
 msgid ":q closes the window, chiltuipa keeps running in the background. :qa ends it."
 msgstr ":q 會關閉視窗，chiltuipa 會在背景繼續執行。:qa 會結束它。"
 
@@ -257,6 +260,10 @@ msgstr "老闆模式。經典試算表畫面。按 Esc 或 q 返回。"
 msgid "Both artists are on your playlist {}"
 msgid_plural "Both artists are on your playlist {}"
 msgstr[0] "兩位音樂人都在你的播放清單 {} 中"
+
+msgid "Brought {} up to date: {} of {} song found"
+msgid_plural "Brought {} up to date: {} of {} songs found"
+msgstr[0] "已更新 {}：找到 {} / {} 首歌曲"
 
 msgid "Building Discover from your library"
 msgstr "正在從您的音樂庫建立「探索」"
@@ -589,11 +596,15 @@ msgid "Made the smart playlist \"{}\" with {} song."
 msgid_plural "Made the smart playlist \"{}\" with {} songs."
 msgstr[0] "已建立智慧播放清單「{}」，共 {} 首歌曲。"
 
+msgid "Made {} playlist from {} playlist files"
+msgid_plural "Made {} playlists from {} playlist files"
+msgstr[0] "已建立 {} 個播放清單（共 {} 個播放清單檔案）"
+
 msgid "Make a playlist"
 msgstr "建立播放清單"
 
-msgid "Make a playlist from a playlist file (.m3u, .m3u8), and say which songs were not found"
-msgstr "從播放清單檔案（.m3u、.m3u8）建立播放清單，並列出找不到的歌曲"
+msgid "Make a playlist from a playlist file (.m3u, .m3u8) or from each one in a folder, and say which songs were not found; import! brings the playlist of that name up to date"
+msgstr "從播放清單檔案（.m3u、.m3u8）或資料夾中的每個檔案建立播放清單，並列出找不到的歌曲；import! 會更新同名的播放清單"
 
 msgid "Make a playlist named {}"
 msgid_plural "Make a playlist named {}"
@@ -655,6 +666,9 @@ msgstr "{} 的更多作品"
 
 msgid "More than one match for \"{}\": {}."
 msgstr "「{}」有多個符合項目：{}。"
+
+msgid "More than one playlist is called {}; rename the others first"
+msgstr "有多個播放清單名為 {}；請先重新命名其他的"
 
 msgid "More than one playlist is named {}; rename one first"
 msgstr "有多個播放清單名為 {}；請先重新命名其中一個"
@@ -757,8 +771,14 @@ msgstr "沒有符合搜尋的電台。"
 msgid "No stations to switch to."
 msgstr "沒有可切換的電台。"
 
+msgid "None of the songs of {} was found"
+msgstr "找不到 {} 的任何歌曲"
+
 msgid "None of the songs of {} was found, so no playlist was made"
 msgstr "找不到 {} 的任何歌曲，因此未建立播放清單"
+
+msgid "None of the songs of {} was found, so the playlist stays as it is"
+msgstr "找不到 {} 的任何歌曲，因此播放清單保持不變"
 
 msgid "Not a favorite"
 msgstr "非喜愛項目"
@@ -1017,8 +1037,8 @@ msgstr "播放電台（http、https、.m3u、.pls）、開啟已存電台或搜�
 msgid "Play a song to edit what comes next"
 msgstr "播放歌曲後才能編輯接下來的曲目"
 
-msgid "Play files or a folder without adding them to the library, or open a music link"
-msgstr "播放檔案或資料夾但不加入音樂庫，或開啟音樂連結"
+msgid "Play files, a folder or a playlist file without adding them to the library, or open a music link"
+msgstr "播放檔案、資料夾或播放清單檔案而不加入音樂庫，或開啟音樂連結"
 
 msgid "Play the first-start animation again, or a named older one"
 msgstr "再次播放首次啟動動畫，或指定名稱的舊版"
@@ -1562,6 +1582,12 @@ msgstr "已解除：{}。在其上按 B 可再封鎖"
 msgid "That file is there already; :playlist export! FILE writes over it"
 msgstr "該檔案已存在；:playlist export! 檔案 會覆寫它"
 
+msgid "That folder holds no .m3u or .m3u8 file"
+msgstr "該資料夾中沒有 .m3u 或 .m3u8 檔案"
+
+msgid "That folder holds too many playlist files; import them in parts"
+msgstr "該資料夾中的播放清單檔案太多；請分批匯入"
+
 msgid "That is a music folder of the library; :playlist export! FILE writes there"
 msgstr "那是音樂庫的音樂資料夾；:playlist export! 檔案 仍會寫入該處"
 
@@ -1594,6 +1620,9 @@ msgstr "該播放清單尚無法在此變更"
 
 msgid "That playlist is read only"
 msgstr "該播放清單是唯讀的"
+
+msgid "That playlist is too long to be brought up to date; import it as a new one"
+msgstr "該播放清單太長，無法更新；請以新的播放清單匯入"
 
 msgid "That playlist name is too long"
 msgstr "播放清單名稱太長"
@@ -2487,6 +2516,9 @@ msgstr "{} 已封鎖：復原請再按同一鍵"
 msgid "{} is not blocked now. Block it again: the same key"
 msgstr "{} 已解除封鎖。再封鎖：同一鍵"
 
+msgid "{} is up to date"
+msgstr "{} 已是最新"
+
 msgid "{} menu"
 msgid_plural "{} menu"
 msgstr[0] "{} 選單"
@@ -2552,6 +2584,10 @@ msgstr[0] "{1} 首適合 {2} 的歌曲"
 msgid "{} song was not found"
 msgid_plural "{} songs were not found"
 msgstr[0] "找不到 {} 首歌曲"
+
+msgid "{} song was taken out"
+msgid_plural "{} songs were taken out"
+msgstr[0] "已移除 {} 首歌曲"
 
 msgid "{} takes no arguments."
 msgstr "{} 不接受任何參數。"

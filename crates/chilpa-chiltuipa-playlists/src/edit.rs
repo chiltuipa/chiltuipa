@@ -44,6 +44,8 @@ pub enum Change {
     Remove(Vec<(usize, Song)>),
     /// These songs were put in; the places (ascending) are those they have now.
     Insert(Vec<(usize, Song)>),
+    /// All songs were exchanged for others, as when a playlist is read from its file again.
+    Replace { from: Vec<Song>, to: Vec<Song> },
     Rename { from: String, to: String },
 }
 
@@ -54,6 +56,7 @@ impl Change {
             Change::Move(moves) => Change::Move(moves.iter().rev().map(|&(from, to)| (to, from)).collect()),
             Change::Remove(songs) => Change::Insert(songs.clone()),
             Change::Insert(songs) => Change::Remove(songs.clone()),
+            Change::Replace { from, to } => Change::Replace { from: to.clone(), to: from.clone() },
             Change::Rename { from, to } => Change::Rename { from: to.clone(), to: from.clone() },
         }
     }
@@ -247,6 +250,7 @@ mod tests {
             Change::Move(vec![(0, 3), (5, 1)]),
             Change::Remove(vec![(1, song(1)), (4, song(2))]),
             Change::Insert(vec![(0, song(3))]),
+            Change::Replace { from: vec![song(1), song(2)], to: vec![song(3)] },
             Change::Rename { from: "a".into(), to: "b".into() },
         ] {
             assert_ne!(change.turned(), change);

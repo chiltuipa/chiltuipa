@@ -2381,9 +2381,6 @@ msgstr "다음 곡을 편집하려면 먼저 곡을 재생하세요"
 msgid "Play cursor track"
 msgstr "커서 트랙 재생"
 
-msgid "Play files or a folder without adding them to the library, or open a music link"
-msgstr "라이브러리에 추가하지 않고 파일/폴더를 재생하거나 음악 링크를 엽니다"
-
 msgid "Play indicator animation"
 msgstr "재생 표시 애니메이션"
 
@@ -5573,9 +5570,6 @@ msgstr "주소이므로 열지 않았습니다"
 msgid "Write the open playlist, or the one under the cursor, to a file (.m3u8 or .m3u); export! writes over a file that is there"
 msgstr "열려 있거나 커서가 놓인 재생목록을 파일(.m3u8 또는 .m3u)로 저장합니다. export!는 기존 파일을 덮어씁니다"
 
-msgid "Make a playlist from a playlist file (.m3u, .m3u8), and say which songs were not found"
-msgstr "재생목록 파일(.m3u, .m3u8)에서 재생목록을 만들고 찾지 못한 곡을 알려줍니다"
-
 msgid "--import-playlist makes the playlists and leaves: give it no --add, --play, --swarm or --radio"
 msgstr "--import-playlist는 재생목록을 만들고 종료합니다. --add, --play, --swarm, --radio와 함께 쓸 수 없습니다"
 
@@ -5877,3 +5871,45 @@ msgstr[0] "중복 {}곡을 표시했습니다"
 msgid "{} double is marked; d takes it out"
 msgid_plural "{} doubles are marked; d takes them out"
 msgstr[0] "중복 {}곡을 표시했습니다. d로 뺍니다"
+
+msgid ":playlist import! takes one playlist file, not a folder"
+msgstr ":playlist import!에는 폴더가 아니라 재생목록 파일 하나를 지정해야 합니다"
+
+msgid "Brought {} up to date: {} of {} song found"
+msgid_plural "Brought {} up to date: {} of {} songs found"
+msgstr[0] "{} 재생목록을 최신 상태로 바꿈: {}/{}곡 찾음"
+
+msgid "Made {} playlist from {} playlist files"
+msgid_plural "Made {} playlists from {} playlist files"
+msgstr[0] "재생목록 {}개를 만듦(재생목록 파일 {}개)"
+
+msgid "Make a playlist from a playlist file (.m3u, .m3u8) or from each one in a folder, and say which songs were not found; import! brings the playlist of that name up to date"
+msgstr "재생목록 파일(.m3u, .m3u8)이나 폴더 안의 각 파일로 재생목록을 만들고 찾지 못한 곡을 알려 줍니다. import!는 같은 이름의 재생목록을 최신 상태로 바꿉니다"
+
+msgid "More than one playlist is called {}; rename the others first"
+msgstr "이름이 {}인 재생목록이 여러 개입니다. 먼저 다른 재생목록의 이름을 바꾸세요"
+
+msgid "None of the songs of {} was found"
+msgstr "{}의 곡을 하나도 찾지 못했습니다"
+
+msgid "None of the songs of {} was found, so the playlist stays as it is"
+msgstr "{}의 곡을 하나도 찾지 못해 재생목록을 그대로 둡니다"
+
+msgid "Play files, a folder or a playlist file without adding them to the library, or open a music link"
+msgstr "파일, 폴더, 재생목록 파일을 라이브러리에 추가하지 않고 재생하거나 음악 링크를 엽니다"
+
+msgid "That folder holds no .m3u or .m3u8 file"
+msgstr "그 폴더에는 .m3u 또는 .m3u8 파일이 없습니다"
+
+msgid "That folder holds too many playlist files; import them in parts"
+msgstr "그 폴더에는 재생목록 파일이 너무 많습니다. 나누어 가져오세요"
+
+msgid "That playlist is too long to be brought up to date; import it as a new one"
+msgstr "그 재생목록은 너무 길어 최신 상태로 바꿀 수 없습니다. 새 재생목록으로 가져오세요"
+
+msgid "{} is up to date"
+msgstr "{}은(는) 최신 상태입니다"
+
+msgid "{} song was taken out"
+msgid_plural "{} songs were taken out"
+msgstr[0] "{}곡을 뺐습니다"
